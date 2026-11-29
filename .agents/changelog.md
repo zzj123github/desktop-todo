@@ -121,3 +121,7 @@
 - update: 2026-11-27 用户确认「按你推荐的方案执行」，PROPOSAL-v2.0 状态置为已确认；6 问取推荐值（五槽 Tab / 小+中+锁屏小组件 / v1 仅浅色 / 纯本地 SwiftData / 纳入左滑完成删除 / SwiftUI iOS17+）。新增独立实施工程 `../DeskTodoiOS/`（SwiftUI，不改动桌面 src/）。
 - feat: 2026-11-27 完成 iOS App v1 实施（`../DeskTodoiOS/`，SwiftUI+SwiftData iOS17+）。手写 project.pbxproj（文件系统同步组）；App 五槽 Tab（今天/视图/＋/已完成/设置）、自然语言快速添加、编辑/链接、五维筛选、项目标签管理（重命名/删除撤销）、自绘日期选择器、左滑完成/删除、到期通知、JSON 导出/重置；WidgetKit 小/中/锁屏小组件经 App Group 快照共享数据。xcodebuild 模拟器编译通过，iPhone 17 模拟器截图验证今天/视图/设置/添加页与小组件数据链路。
 - update: 2026-11-27 将 iOS 工程移入仓库顶层 `DeskTodoiOS/`（docs/09 §9 登记），提交 0516dcd 并推送 zzj/master（f4bc0ee..0516dcd）；build/ 与 screens/ 经子目录 .gitignore 忽略，未入库。
+
+2026-11-29 | create | design/proto-v2.1/{app,android,screens}/, design/PROPOSAL-v2.1.md, design/README.md | Android App 提案 v2.1（待确认）：完整复制基线 app/ 到 proto-v2.1/app/；新建 android/ 可交互原型（共用 tokens.css，底栏四页签 + 中央陶土 FAB、底部 Sheet、右滑完成/左滑删除、主屏幕小/中小组件、通知卡片对应桌面胶囊）；无头 Chrome 截 8 场景、控制台 0 报错；README 提案表登记「待确认」 | 用户要求先画原型再开发安卓版并上架 appfactory；阶段门：确认前不改 src/ 与 docs/ 规格、不上架
+2026-11-29 | confirm | design/PROPOSAL-v2.1.md | 用户确认「按推荐方案执行」：底栏四页签 + 中央 FAB、小/中小组件 + 通知卡片、仅浅色、纯本地 Room、右滑完成/左滑删除、Kotlin + Compose | 阶段门通过
+2026-11-29 | create | DeskTodoAndroid/, docs/09-PROJECT-STRUCTURE.md §10, appfactory/projects/desktop-todo.yml | Android v1.0.0：Compose 四页签 + FAB、Room、Glance 小/中小组件、到期通知；单测 6 通过；debug APK 上传安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje | 本机无模拟器，未做真机界面验收

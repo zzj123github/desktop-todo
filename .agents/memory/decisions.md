@@ -210,6 +210,19 @@
 - 影响：`windows.ts` / `ipc.ts` / preload / `WindowControls.tsx` / `docs/02` §4.2 / `docs/08` §3.14 / `design/app` v1.6。
 
 
+## D29 · 2026-11-29 · Android App（PROPOSAL-v2.1 已确认）
+
+- 背景：用户要求用现有安卓打包环境做 Android 版，先原型再开发，完成后上架 appfactory。确认原话：「按推荐方案执行」。
+- 决策 1 · **底栏四页签 + 中央陶土 FAB**：今天 / 视图 / 已完成 / 设置；添加不占页签槽。
+- 决策 2 · **小组件只做小尺寸进度 + 中尺寸今日 3 行**；桌面胶囊对应通知栏摘要。不做 4×4。
+- 决策 3 · **v1 仅浅色**，token 映射 `design/ui/tokens.css`，不新增色系。
+- 决策 4 · **纯本地 Room**，不与桌面版或 iOS 同步。
+- 决策 5 · **右滑完成、左滑删除**，与点圆圈并存；删除可撤销。
+- 决策 6 · **原生 Kotlin + Jetpack Compose**，不用 WebView。minSdk 26，target/compile 35。JDK 用本机 Corretto 17。
+- 决策 7 · **debug APK 登记 `projects/desktop-todo.yml` 后上传**。安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje 。启动图标为各密度 PNG，分发页能解出陶土勾。
+- 验证：`LogicTest` 6 项通过；`:app:assembleDebug` 成功。本机没有模拟器，也没有已连接设备，界面未在真机上点过。
+- 影响：工程在仓库顶层 `DeskTodoAndroid/`，不改桌面 `src/` 与 `design/ui/tokens.css`。
+
 ## 2026-11-27 · iOS App 技术决策（PROPOSAL-v2.0 已确认）
 - 工程位置：`/Users/Admin1/Documents/测试项目/desktop-todo/DeskTodoiOS/`，独立于桌面 Electron 仓库，避免改动桌面 `src/` 与 `docs/09` 目录规范。
 - 无 xcodegen/tuist/xcodeproj-gem/brew → 手写 `project.pbxproj`，采用 Xcode 文件系统同步组（PBXFileSystemSynchronizedRootGroup, objectVersion 77）自动纳入 .swift。

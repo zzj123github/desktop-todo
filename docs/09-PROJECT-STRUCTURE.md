@@ -18,6 +18,7 @@ desktop-todo/
 ├─ docs/                     # 规格文档，唯一实施读取源
 ├─ design/                   # 视觉与交互参考，实施时只读
 ├─ DeskTodoiOS/              # iOS 原生工程（SwiftUI + WidgetKit，独立 Xcode 项目，见 §9）
+├─ DeskTodoAndroid/          # Android 原生工程（Kotlin + Compose，独立 Gradle 项目，见 §10）
 ├─ src/                      # 应用源码
 │  ├─ main/                  # Electron 主进程
 │  │  └─ repo/               # SQLite 数据访问
@@ -52,6 +53,7 @@ desktop-todo/
 | `docs/` | 是 | 已有 | 00–09 编号规格；06 是实施说明，09 是本文 |
 | `design/` | 是 | 已有 | 原型与视觉基准；不参与运行时，不被 `src/` 导入 |
 | `DeskTodoiOS/` | 是 | iOS v1 | iOS 原生工程（SwiftUI + SwiftData + WidgetKit）；独立 Xcode 项目，不与桌面 `src/` 互相导入，见 §9 |
+| `DeskTodoAndroid/` | 是 | Android v1 | Android 原生工程（Kotlin + Jetpack Compose + Room + Glance）；独立 Gradle 项目，不与桌面 `src/` 互相导入，见 §10 |
 | `src/` | 是 | 已有空目录 | 应用源码，边界见第 2 节 |
 | `build/` | 是 | 已有空目录 | 打包用图标等构建资产；**不是**打包输出 |
 | `resources/` | 是 | 已有 | 打包进应用的静态资源；当前只有 `seed.json` |
@@ -289,3 +291,30 @@ DeskTodoiOS/
 - `DeskTodoiOS/` 与桌面 `src/` 互不导入；桌面规格（02/08）不约束 iOS 内部结构，iOS 内部以本节约定为准。
 - `build/`（DerivedData）、`screens/`（模拟器验证截图）、`xcuserdata/` 不提交，由 `DeskTodoiOS/.gitignore` 忽略。
 - 构建：`xcodebuild -project DeskTodo.xcodeproj -scheme DeskTodo -destination 'generic/platform=iOS Simulator' build`；或用 Xcode 打开工程选模拟器运行。
+
+## 10. Android 原生工程（DeskTodoAndroid/）
+
+Android App 是独立于桌面 Electron 的原生工程，2026-11-29 经 PROPOSAL-v2.1 确认后纳入仓库顶层。
+
+```text
+DeskTodoAndroid/
+├─ gradle/ wrapper          # Gradle 8.11.1
+├─ app/
+│  └─ src/main/
+│     ├─ java/com/lazasons/desktoptodo/
+│     │  ├─ data/            # Room
+│     │  ├─ domain/          # 今天/逾期/解析，与桌面口径一致
+│     │  ├─ ui/              # Compose 界面
+│     │  ├─ widget/          # Glance 小/中小组件
+│     │  └─ notify/          # 到期提醒与今天摘要通知
+│     └─ res/mipmap-*/       # PNG 启动图标（分发页需要光栅图）
+└─ dist/                     # 生成的 debug APK，不提交
+```
+
+边界与约定：
+- 技术栈 Kotlin + Jetpack Compose（minSdk 26 / targetSdk 35），Room 纯本地，Glance 小组件，Notification 到期提醒。不做云同步，不与桌面版或 iOS 版互相同步。
+- 设计 token 映射自 `design/ui/tokens.css`（`ui/Theme.kt`），不新增颜色体系；视觉与交互基准见 `design/proto-v2.1/android/`。
+- v1：底栏四页签 + 中央陶土 FAB、仅浅色、右滑完成 / 左滑删除、小尺寸与中尺寸小组件、通知卡片对应桌面胶囊。
+- `DeskTodoAndroid/` 与桌面 `src/` 互不导入。
+- `build/`、`.gradle/`、`local.properties`、`dist/` 不提交。
+- 构建：`JAVA_HOME` 指向 Corretto 17，`./gradlew :app:assembleDebug`。分发登记在 appfactory 的 `projects/desktop-todo.yml`。

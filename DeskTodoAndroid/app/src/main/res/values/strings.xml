@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">桌面待办</string>
+    <string name="widget_name">今天</string>
+    <string name="widget_desc">今天的待办进度与清单</string>
+</resources>

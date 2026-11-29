@@ -12,6 +12,12 @@
   - 验证：`pnpm typecheck` 0 错误；`node scripts/run-tests.cjs` 11 文件 161 用例全过；验收记录 `docs/acceptance/M6-ACCEPTANCE.md`（含截图 `docs/acceptance/screens/`）。
   - 已知限制：本机 DSH 会话无法做鼠标级 GUI 自动化（拖动、托盘菜单、原生对话框按钮、真实文件拖放），这几项为人工待验；打包产物需从 workspace 外目录启动验证。
 
+## 当前状态（2026-11-29）：Android v1 已上架 appfactory
+
+- 工程：`DeskTodoAndroid/`（Kotlin + Compose + Room + Glance，minSdk 26）。不改桌面 `src/`。
+- 安装页：https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje
+- 验证：领域单测 6 项通过，debug APK 已打出。本机无模拟器、无已连接设备，界面未在真机点过。
+
 ## 当前状态（2026-11-23 更新）：macOS 版本完成并验收（通过，仅 Apple 芯片 arm64）
 
 - 交付物：`release/DesktopTodo-1.0.0-arm64.dmg`（120,670,172 B / 115.1 MiB，SHA-256 `ea668f6de62d6603066a0cdb0a6559579d0059bbd09487d53ab6097475bcf616`）；`hdiutil verify` VALID，挂载后为「桌面待办.app + Applications 快捷方式」，Info.plist `com.lazasons.desktoptodo` / 1.0.0 / 最低 macOS 12.0 / productivity；包内主程序与 `better_sqlite3.node` 均为 arm64。未签名未公证。**仅支持 Apple 芯片（arm64）：Intel 芯片 Mac / x64 包 / Rosetta 2 不在支持范围（未构建、未验证 x64；原 x64 dmg 已删除）。**
