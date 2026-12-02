@@ -14,6 +14,7 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { installApplicationMenu } from './app-menu'
 import { checkpoint, closeDatabase, getDbError, isDbHealthy, openDatabase } from './db'
+import { onAppFocus, startSyncSchedule, stopSyncSchedule } from './sync/client'
 import { formatErrorDetail, logMainError } from './logger'
 import { registerIpcHandlers } from './ipc'
 import { disposeNotices, initNotices, postNotice } from './notices'
@@ -201,6 +202,13 @@ function bootstrap(): void {
   }
 
   try {
+    app.on('browser-window-focus', () => onAppFocus())
+    startSyncSchedule()
+  } catch (error) {
+    reportFatal('启动同步失败', error)
+  }
+
+  try {
     createWindows({ silent })
   } catch (error) {
     reportFatal('创建窗口失败', error)
@@ -294,6 +302,11 @@ if (!gotLock) {
   })
 
   app.on('before-quit', () => {
+    try {
+      stopSyncSchedule()
+    } catch (error) {
+      reportFatal('退出前停止同步失败', error)
+    }
     // 先置退出标志：窗口 close/blur、加载 promise、屏幕事件等回调据此走静默路径
     setQuitting(true)
     try {

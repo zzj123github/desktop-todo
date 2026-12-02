@@ -125,3 +125,5 @@
 2026-11-29 | create | design/proto-v2.1/{app,android,screens}/, design/PROPOSAL-v2.1.md, design/README.md | Android App 提案 v2.1（待确认）：完整复制基线 app/ 到 proto-v2.1/app/；新建 android/ 可交互原型（共用 tokens.css，底栏四页签 + 中央陶土 FAB、底部 Sheet、右滑完成/左滑删除、主屏幕小/中小组件、通知卡片对应桌面胶囊）；无头 Chrome 截 8 场景、控制台 0 报错；README 提案表登记「待确认」 | 用户要求先画原型再开发安卓版并上架 appfactory；阶段门：确认前不改 src/ 与 docs/ 规格、不上架
 2026-11-29 | confirm | design/PROPOSAL-v2.1.md | 用户确认「按推荐方案执行」：底栏四页签 + 中央 FAB、小/中小组件 + 通知卡片、仅浅色、纯本地 Room、右滑完成/左滑删除、Kotlin + Compose | 阶段门通过
 2026-11-29 | create | DeskTodoAndroid/, docs/09-PROJECT-STRUCTURE.md §10, appfactory/projects/desktop-todo.yml | Android v1.0.0：Compose 四页签 + FAB、Room、Glance 小/中小组件、到期通知；单测 6 通过；debug APK 上传安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje | 本机无模拟器，未做真机界面验收
+2026-11-30 | update | DeskTodoAndroid/, appfactory/projects/desktop-todo.yml | Android 1.0.1（versionCode 2）：底栏加号与页签同一行，表单按可见高度滚动并避开键盘；debug APK 上传安装页 https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG
+2026-12-02 | create | design/proto-v2.2/app/, design/PROPOSAL-v2.2.md | 同步状态提案 v2.2（待确认）：完整复制基线 app/ 后只在副本的设置弹窗加入云同步一行；不改 design/app，不改三端设置页

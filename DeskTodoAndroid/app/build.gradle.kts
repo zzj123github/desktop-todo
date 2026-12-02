@@ -13,8 +13,8 @@ android {
         applicationId = "com.lazasons.desktoptodo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.2"
         resourceConfigurations += listOf("zh")
     }
 
@@ -68,6 +68,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.security.crypto)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.glance.appwidget)
 

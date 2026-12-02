@@ -24,6 +24,7 @@ import type {
   TaskUpdatePatch
 } from '../shared/types'
 import { acknowledgeNotice } from './notices'
+import { notifyLocalChange } from './sync/client'
 import {
   exportDatabase,
   getDataDir,
@@ -521,6 +522,7 @@ export function registerIpcHandlers(): void {
     if (!filePath) return { ok: false, canceled: true }
     const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
     const { count } = importDatabase(raw)
+    notifyLocalChange()
     notifyDataReplaced()
     return { ok: true, count }
   })

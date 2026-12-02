@@ -4,9 +4,9 @@ import SwiftData
 struct ViewsView: View {
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var toast: ToastCenter
-    @Query(sort: \Project.createdAt) private var projects: [Project]
-    @Query(sort: \Tag.createdAt) private var tags: [Tag]
-    @Query private var all: [TodoTask]
+    @Query(filter: #Predicate<Project> { $0.deletedAt == nil }, sort: \Project.createdAt) private var projects: [Project]
+    @Query(filter: #Predicate<Tag> { $0.deletedAt == nil }, sort: \Tag.createdAt) private var tags: [Tag]
+    @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }) private var all: [TodoTask]
     @State private var showManage = false
 
     private func count(_ pred: (TodoTask, Date) -> Bool) -> Int {

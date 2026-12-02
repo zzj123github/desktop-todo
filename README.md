@@ -31,8 +31,8 @@
   - macOS（Apple 芯片 arm64）：
     - `DesktopTodo-<version>-arm64.dmg`：Apple 芯片（M1/M2/M3/M4…）；Intel 芯片 Mac 不在支持范围
   - Android（API 26+）：
-    - 安装页：https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje
-    - 本机 debug 包：`DeskTodoAndroid/dist/DesktopTodo-1.0.0-debug.apk`（数据只在手机本地，不与桌面版或 iOS 同步）
+    - 安装页：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG
+    - 本机 debug 包：`DeskTodoAndroid/dist/DesktopTodo-1.0.1-debug.apk`（配好本机 `sync.json` 后可与桌面版、iOS 同步）
 
 本机自行构建：Windows 用 `pnpm install && pnpm dist:win`；macOS 用 `pnpm install && pnpm dist:mac`（只出 Apple 芯片 arm64 包），产物都输出到 `release/`。Android 在 `DeskTodoAndroid/` 用 Corretto 17 执行 `./gradlew :app:assembleDebug`。
 

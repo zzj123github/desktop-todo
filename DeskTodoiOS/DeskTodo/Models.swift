@@ -12,10 +12,19 @@ final class Project {
     var name: String
     var colorHex: UInt
     var createdAt: Date
+    var syncId: String = ""
+    var updatedAt: Date = Date.distantPast
+    var deletedAt: Date? = nil
+    var pendingSync: Bool = false
+    var syncDevice: String = ""
     init(name: String, colorHex: UInt, createdAt: Date = .now) {
         self.name = name
         self.colorHex = colorHex
         self.createdAt = createdAt
+        self.syncId = UUID().uuidString
+        self.updatedAt = createdAt
+        self.pendingSync = true
+        self.syncDevice = ""
     }
 }
 
@@ -23,9 +32,18 @@ final class Project {
 final class Tag {
     var name: String
     var createdAt: Date
+    var syncId: String = ""
+    var updatedAt: Date = Date.distantPast
+    var deletedAt: Date? = nil
+    var pendingSync: Bool = false
+    var syncDevice: String = ""
     init(name: String, createdAt: Date = .now) {
         self.name = name
         self.createdAt = createdAt
+        self.syncId = UUID().uuidString
+        self.updatedAt = createdAt
+        self.pendingSync = true
+        self.syncDevice = ""
     }
 }
 
@@ -42,6 +60,13 @@ final class TodoTask {
     var done: Bool
     var doneAt: Date?
     var createdAt: Date
+    var syncKey: String = ""
+    var projectId: String = ""
+    var tagIds: [String] = []
+    var updatedAt: Date = Date.distantPast
+    var deletedAt: Date? = nil
+    var pendingSync: Bool = false
+    var syncDevice: String = ""
 
     init(title: String, notes: String = "", project: String? = nil,
          tags: [String] = [], priority: Priority = .none, due: Date? = nil,
@@ -57,6 +82,12 @@ final class TodoTask {
         self.done = done
         self.doneAt = done ? createdAt : nil
         self.createdAt = createdAt
+        self.syncKey = self.uuid.uuidString
+        self.projectId = ""
+        self.tagIds = []
+        self.updatedAt = createdAt
+        self.pendingSync = true
+        self.syncDevice = ""
     }
 
     var priority: Priority {

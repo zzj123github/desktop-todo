@@ -560,7 +560,7 @@ function manageSheetHtml(d){
 function helpSheetHtml(){
   var body='<div class="help-section"><h3>导航</h3><ul>'+
     '<li>今天：今天到期与已逾期的任务</li><li>视图：收件箱 / 已逾期 / 即将到期 / 项目 / 标签</li>'+
-    '<li>中央陶土色 ＋：快速添加任务</li><li>已完成 / 设置：回顾与偏好</li></ul></div>'+
+    '<li>底栏中间的陶土色 ＋：与页签同一行，点按添加任务</li><li>已完成 / 设置：回顾与偏好</li></ul></div>'+
     '<div class="help-section"><h3>添加与编辑</h3><ul>'+
     '<li>输入「明天 9:00 写周报 #会议 !高」自动识别日期、标签、优先级</li>'+
     '<li>点任务打开编辑；点圆圈直接完成</li>'+
@@ -657,7 +657,7 @@ function setScene(name){
   $$('.db-seg-btn').forEach(function(b){ b.classList.toggle('on',b.dataset.scene===name); });
   if(name==='widget') renderWidgetScene();
   if(name==='lock') renderLockScene();
-  $('#stageNote').textContent=name==='app'?'Pixel · 412×915 · 底栏四页签 + 中央陶土 FAB · 与桌面版共用同一套设计令牌':
+  $('#stageNote').textContent=name==='app'?'Pixel · 412×915 · 底栏五个控件同一行 · 与桌面版共用同一套设计令牌':
     name==='widget'?'主屏幕 · 小尺寸进度摘要 + 中尺寸今日清单 · 点按直达 App「今天」':'通知栏 · 今天待办与接下来一项 · 对应桌面版收起胶囊';
 }
 

@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 ```
 
-初始 `meta.schema_version = 1`；后续迁移在 `db.ts` 内按版本顺序执行。
+初始 `meta.schema_version = 2`。版本 2 为任务、标签、链接、视图补上 `deleted_at`（删除改为墓碑），并为任务、标签、视图补上 `pending_sync` / `sync_device`；标签名不再做唯一约束。后续迁移在 `db.ts` 内按版本顺序执行。
 
 ## 3. 枚举与字段约定
 

@@ -11,7 +11,7 @@ struct TaskListView: View {
 
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var toast: ToastCenter
-    @Query(sort: \TodoTask.createdAt) private var all: [TodoTask]
+    @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }, sort: \TodoTask.createdAt) private var all: [TodoTask]
 
     @State private var status: StatusFilter = .all
     @State private var filter = FilterState()

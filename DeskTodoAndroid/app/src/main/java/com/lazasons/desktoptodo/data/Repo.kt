@@ -29,7 +29,7 @@ class Repo private constructor(private val app: Context) {
 
     suspend fun ensureSeed() = gate.withLock {
         if (prefs.getBoolean(SEEDED, false)) return@withLock
-        if (dao.taskCount() == 0) dao.replaceAll(seedTasks(), seedProjects(), seedTags())
+        if (dao.taskCount() == 0) insertSeed()
         prefs.edit().putBoolean(SEEDED, true).apply()
     }
 
@@ -37,45 +37,75 @@ class Repo private constructor(private val app: Context) {
         Triple(dao.tasks().map { it.toTask() }, dao.projects().map { Project(it.id, it.name, it.color) }, dao.tags().map { Tag(it.id, it.name) })
 
     suspend fun saveTask(task: Task) {
-        dao.upsertTask(task.toEntity())
+        val (now, device) = stamp()
+        dao.upsertTask(task.toEntity().copy(updatedAt = now, pendingSync = 1, syncDevice = device, deletedAt = null))
         publish()
+        SyncScheduler.poke(app)
     }
 
     suspend fun deleteTask(id: String) {
-        dao.deleteTask(id)
+        val (now, device) = stamp()
+        dao.markTaskDeleted(id, now, device)
         publish()
+        SyncScheduler.poke(app)
     }
 
     suspend fun saveProject(project: Project) {
-        dao.upsertProject(ProjectEntity(project.id, project.name, project.color))
+        val (now, device) = stamp()
+        dao.upsertProject(ProjectEntity(project.id, project.name, project.color, now, null, 1, device))
         publish()
+        SyncScheduler.poke(app)
     }
 
     suspend fun deleteProject(id: String) {
-        dao.tasks().filter { it.projectId == id }.forEach { dao.upsertTask(it.copy(projectId = null)) }
-        dao.deleteProject(id)
+        val (now, device) = stamp()
+        dao.tasks().filter { it.projectId == id }.forEach {
+            dao.upsertTask(it.copy(projectId = null, updatedAt = now, pendingSync = 1, syncDevice = device))
+        }
+        dao.markProjectDeleted(id, now, device)
         publish()
+        SyncScheduler.poke(app)
     }
 
     suspend fun saveTag(tag: Tag) {
-        dao.upsertTag(TagEntity(tag.id, tag.name))
+        val (now, device) = stamp()
+        dao.upsertTag(TagEntity(tag.id, tag.name, now, null, 1, device))
         publish()
+        SyncScheduler.poke(app)
     }
 
     suspend fun deleteTag(id: String) {
+        val (now, device) = stamp()
         dao.tasks().forEach { entity ->
             val ids = entity.tagIds.split(',').filter { it.isNotBlank() && it != id }
-            if (ids.joinToString(",") != entity.tagIds) dao.upsertTask(entity.copy(tagIds = ids.joinToString(",")))
+            if (ids.joinToString(",") != entity.tagIds) {
+                dao.upsertTask(entity.copy(tagIds = ids.joinToString(","), updatedAt = now, pendingSync = 1, syncDevice = device))
+            }
         }
-        dao.deleteTag(id)
+        dao.markTagDeleted(id, now, device)
         publish()
+        SyncScheduler.poke(app)
     }
 
-    suspend fun reset() {
-        dao.replaceAll(seedTasks(), seedProjects(), seedTags())
+    suspend fun reset() = gate.withLock {
+        val now = System.currentTimeMillis()
+        dao.tombstoneTasks(now)
+        dao.tombstoneProjects(now)
+        dao.tombstoneTags(now)
+        insertSeed()
         prefs.edit().putBoolean(SEEDED, true).apply()
         publish()
     }
+
+    private suspend fun insertSeed() {
+        val (now, device) = stamp()
+        seedProjects().forEach { dao.upsertProject(it.copy(updatedAt = now, pendingSync = 1, syncDevice = device)) }
+        seedTags().forEach { dao.upsertTag(it.copy(updatedAt = now, pendingSync = 1, syncDevice = device)) }
+        seedTasks().forEach { dao.upsertTask(it.copy(updatedAt = now, pendingSync = 1, syncDevice = device)) }
+        SyncScheduler.poke(app)
+    }
+
+    private fun stamp(): Pair<Long, String> = System.currentTimeMillis() to SyncConfig.deviceId(app)
 
     private suspend fun publish() {
         runCatching { ReminderScheduler.refresh(app) }

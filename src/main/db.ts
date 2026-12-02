@@ -19,7 +19,7 @@ import { normalizeFilter, type NormalizedFilter } from './filterSql'
 export type SqliteDatabase = InstanceType<typeof Database>
 
 export const DB_FILE_NAME = 'data.db'
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 const BASE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -37,16 +37,23 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
   completed_at INTEGER,
-  sort_order   REAL NOT NULL DEFAULT 0
+  sort_order   REAL NOT NULL DEFAULT 0,
+  deleted_at   INTEGER,
+  pending_sync INTEGER NOT NULL DEFAULT 0,
+  sync_device  TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks(status, due_at);
 CREATE INDEX IF NOT EXISTS idx_tasks_due        ON tasks(due_at);
 
 CREATE TABLE IF NOT EXISTS tags (
-  id    TEXT PRIMARY KEY,
-  name  TEXT NOT NULL UNIQUE,
-  color TEXT NOT NULL DEFAULT '#C7A98C',
-  kind  TEXT NOT NULL DEFAULT 'tag'
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  color        TEXT NOT NULL DEFAULT '#C7A98C',
+  kind         TEXT NOT NULL DEFAULT 'tag',
+  updated_at   INTEGER NOT NULL DEFAULT 0,
+  deleted_at   INTEGER,
+  pending_sync INTEGER NOT NULL DEFAULT 0,
+  sync_device  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS task_tags (
@@ -63,16 +70,28 @@ CREATE TABLE IF NOT EXISTS links (
   target          TEXT NOT NULL,
   display         TEXT NOT NULL DEFAULT '',
   sort_order      INTEGER NOT NULL DEFAULT 0,
-  last_checked_at INTEGER
+  last_checked_at INTEGER,
+  deleted_at      INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_links_task ON links(task_id);
 
 CREATE TABLE IF NOT EXISTS views (
-  id          TEXT PRIMARY KEY,
-  name        TEXT NOT NULL,
-  filter_json TEXT NOT NULL,
-  sort_order  INTEGER NOT NULL DEFAULT 0,
-  created_at  INTEGER NOT NULL
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  filter_json  TEXT NOT NULL,
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL DEFAULT 0,
+  deleted_at   INTEGER,
+  pending_sync INTEGER NOT NULL DEFAULT 0,
+  sync_device  TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS sync_deletions (
+  entity     TEXT NOT NULL,
+  entity_id  TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (entity, entity_id)
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -148,22 +167,93 @@ function configureDatabase(db: SqliteDatabase): void {
   db.pragma('busy_timeout = 5000')
 }
 
+function columnNames(db: SqliteDatabase, table: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+  return new Set(rows.map((item) => item.name))
+}
+
+function ensureColumn(db: SqliteDatabase, table: string, name: string, definition: string): void {
+  if (!columnNames(db, table).has(name)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`)
+  }
+}
+
+/** schema 1 的 tags.name 带 UNIQUE。同步允许两台设备各有一条同名标签，升级时拆掉该约束。 */
+function dropTagNameUnique(db: SqliteDatabase): void {
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tags'")
+    .get() as { sql: string } | undefined
+  if (!row?.sql || !/\bUNIQUE\b/i.test(row.sql)) return
+  db.pragma('foreign_keys = OFF')
+  db.exec(`
+    CREATE TABLE tags__sync (
+      id           TEXT PRIMARY KEY,
+      name         TEXT NOT NULL,
+      color        TEXT NOT NULL DEFAULT '#C7A98C',
+      kind         TEXT NOT NULL DEFAULT 'tag',
+      updated_at   INTEGER NOT NULL DEFAULT 0,
+      deleted_at   INTEGER,
+      pending_sync INTEGER NOT NULL DEFAULT 0,
+      sync_device  TEXT NOT NULL DEFAULT ''
+    );
+    INSERT INTO tags__sync (id, name, color, kind, updated_at, deleted_at, pending_sync, sync_device)
+    SELECT id, name, color, kind, updated_at, deleted_at, pending_sync, sync_device FROM tags;
+    DROP TABLE tags;
+    ALTER TABLE tags__sync RENAME TO tags;
+  `)
+  db.pragma('foreign_keys = ON')
+}
+
 function migrate(db: SqliteDatabase): void {
   db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     | { value: string }
     | undefined
-  const version = row ? Number(row.value) : 0
+  let version = row ? Number(row.value) : 0
   if (version > SCHEMA_VERSION) {
     throw new Error(`数据库版本 ${version} 高于当前应用支持的版本 ${SCHEMA_VERSION}`)
   }
   if (version < 1) {
     db.exec(BASE_SCHEMA)
-    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(
-      String(SCHEMA_VERSION)
-    )
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '1')").run()
+    version = 1
   }
-  // 后续迁移：在 version < 2 等分支内按版本顺序追加，并更新 meta.schema_version
+  if (version < 2) {
+    ensureColumn(db, 'tasks', 'deleted_at', 'deleted_at INTEGER')
+    ensureColumn(db, 'tasks', 'pending_sync', 'pending_sync INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(db, 'tasks', 'sync_device', "sync_device TEXT NOT NULL DEFAULT ''")
+    ensureColumn(db, 'tags', 'updated_at', 'updated_at INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(db, 'tags', 'deleted_at', 'deleted_at INTEGER')
+    ensureColumn(db, 'tags', 'pending_sync', 'pending_sync INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(db, 'tags', 'sync_device', "sync_device TEXT NOT NULL DEFAULT ''")
+    ensureColumn(db, 'links', 'deleted_at', 'deleted_at INTEGER')
+    ensureColumn(db, 'views', 'updated_at', 'updated_at INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(db, 'views', 'deleted_at', 'deleted_at INTEGER')
+    ensureColumn(db, 'views', 'pending_sync', 'pending_sync INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(db, 'views', 'sync_device', "sync_device TEXT NOT NULL DEFAULT ''")
+    dropTagNameUnique(db)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS sync_deletions (
+        entity     TEXT NOT NULL,
+        entity_id  TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (entity, entity_id)
+      );
+    `)
+    db.exec('UPDATE views SET updated_at = created_at WHERE updated_at = 0')
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '2')").run()
+  }
+}
+
+/** 本机同步身份。写入 meta，不进入设置导出。 */
+export function syncDeviceId(database: SqliteDatabase): string {
+  const existing = database
+    .prepare("SELECT value FROM meta WHERE key = 'sync_device_id'")
+    .get() as { value: string } | undefined
+  if (existing?.value) return existing.value
+  const id = randomUUID()
+  database.prepare("INSERT INTO meta (key, value) VALUES ('sync_device_id', ?)").run(id)
+  return id
 }
 
 function assertDatabaseReadable(db: SqliteDatabase): void {
@@ -433,17 +523,21 @@ function parseJsonSafe<T>(text: string, fallback: T): T {
 export function exportDatabase(): ExportBundle {
   const db = getDb()
   const taskRows = db
-    .prepare('SELECT * FROM tasks ORDER BY created_at ASC, rowid ASC')
+    .prepare('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY created_at ASC, rowid ASC')
     .all() as RawTaskRow[]
-  const tagRows = db.prepare('SELECT * FROM tags ORDER BY rowid ASC').all() as RawTagRow[]
+  const tagRows = db
+    .prepare('SELECT * FROM tags WHERE deleted_at IS NULL ORDER BY rowid ASC')
+    .all() as RawTagRow[]
   const linkRows = db
-    .prepare('SELECT * FROM links ORDER BY task_id ASC, sort_order ASC, rowid ASC')
+    .prepare(
+      'SELECT * FROM links WHERE deleted_at IS NULL ORDER BY task_id ASC, sort_order ASC, rowid ASC'
+    )
     .all() as RawLinkRow[]
   const relationRows = db
     .prepare('SELECT task_id, tag_id FROM task_tags ORDER BY task_id ASC')
     .all() as Array<{ task_id: string; tag_id: string }>
   const viewRows = db
-    .prepare('SELECT * FROM views ORDER BY sort_order ASC, rowid ASC')
+    .prepare('SELECT * FROM views WHERE deleted_at IS NULL ORDER BY sort_order ASC, rowid ASC')
     .all() as RawViewRow[]
   const settingRows = db.prepare('SELECT * FROM settings ORDER BY key ASC').all() as RawSettingRow[]
 
@@ -538,8 +632,24 @@ function asStringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
 }
 
+function stageSyncDeletions(database: SqliteDatabase, now: number): void {
+  const insert = database.prepare(
+    'INSERT OR REPLACE INTO sync_deletions (entity, entity_id, updated_at) VALUES (?, ?, ?)'
+  )
+  for (const table of ['tasks', 'tags', 'views'] as const) {
+    const entity = table === 'tasks' ? 'task' : table === 'tags' ? 'tag' : 'view'
+    const rows = database.prepare(`SELECT id FROM ${table}`).all() as Array<{ id: string }>
+    for (const row of rows) insert.run(entity, row.id, now)
+  }
+}
+
+function forgetSyncDeletion(database: SqliteDatabase, entity: string, id: string): void {
+  database.prepare('DELETE FROM sync_deletions WHERE entity = ? AND entity_id = ?').run(entity, id)
+}
+
 /**
  * 导入导出格式（version 1）：事务内清空任务/标签/视图/设置后重建。
+ * 被导入覆盖掉的旧 id 记入 sync_deletions，下次同步以墓碑告诉其他设备。
  * 兼容仅含 tasks[].tags（名称）的 docs/03 样例格式：名称缺失时按 kind='tag' 自动建标签。
  */
 export function importDatabase(raw: unknown): { count: number } {
@@ -559,6 +669,7 @@ export function importDatabase(raw: unknown): { count: number } {
   const now = Date.now()
 
   return transaction((database) => {
+    stageSyncDeletions(database, now)
     database.prepare('DELETE FROM tasks').run()
     database.prepare('DELETE FROM tags').run()
     database.prepare('DELETE FROM views').run()
@@ -591,6 +702,7 @@ export function importDatabase(raw: unknown): { count: number } {
       if (existing) return existing
       const id = randomUUID()
       insertTag.run(id, trimmed, '#C7A98C', kind)
+      forgetSyncDeletion(database, 'tag', id)
       tagIdByName.set(trimmed, id)
       tagKindById.set(id, kind)
       return id
@@ -602,6 +714,7 @@ export function importDatabase(raw: unknown): { count: number } {
       const idTaken = tagKindById.has(tag.id)
       if (nameTaken || idTaken) continue
       insertTag.run(tag.id, tag.name, tag.color, tag.kind)
+      forgetSyncDeletion(database, 'tag', tag.id)
       tagIdByName.set(tag.name, tag.id)
       tagKindById.set(tag.id, tag.kind)
     }
@@ -638,6 +751,7 @@ export function importDatabase(raw: unknown): { count: number } {
         completedAt: asNumberOrNull(record['completedAt']),
         sortOrder: asNumber(record['sortOrder'], count)
       })
+      forgetSyncDeletion(database, 'task', taskId)
       count += 1
 
       const relationTagIds = new Set<string>()
@@ -689,13 +803,15 @@ export function importDatabase(raw: unknown): { count: number } {
       if (!record) continue
       const name = asString(record['name']).trim()
       if (!name) continue
+      const viewId = asString(record['id'], '') || randomUUID()
       insertView.run(
-        asString(record['id'], '') || randomUUID(),
+        viewId,
         name,
         JSON.stringify(normalizeFilter(record['filter'])),
         asNumber(record['sortOrder'], viewIndex),
         asNumber(record['createdAt'], now)
       )
+      forgetSyncDeletion(database, 'view', viewId)
       viewIndex += 1
     }
 
@@ -705,6 +821,11 @@ export function importDatabase(raw: unknown): { count: number } {
     for (const [key, value] of Object.entries(rawSettings)) {
       insertSetting.run(key, JSON.stringify(value ?? null))
     }
+
+    const deviceId = syncDeviceId(database)
+    database.prepare('UPDATE tasks SET pending_sync = 1, sync_device = ?').run(deviceId)
+    database.prepare('UPDATE tags SET pending_sync = 1, sync_device = ?').run(deviceId)
+    database.prepare('UPDATE views SET pending_sync = 1, sync_device = ?').run(deviceId)
 
     return { count }
   })

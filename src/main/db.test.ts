@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('schema v1', () => {
-  it('建表/索引齐全，meta.schema_version = 1', () => {
+  it('建表/索引齐全，meta.schema_version = 2', () => {
     const result = openDatabase({ dbPath })
     expect(result.healthy).toBe(true)
     expect(result.error).toBeUndefined()
@@ -105,7 +105,13 @@ describe('schema v1', () => {
       .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
       .get() as { value: string }
     expect(version.value).toBe(String(SCHEMA_VERSION))
-    expect(SCHEMA_VERSION).toBe(1)
+    expect(SCHEMA_VERSION).toBe(2)
+    const taskColumns = rowNames('PRAGMA table_info(tasks)')
+    expect(taskColumns).toEqual(expect.arrayContaining(['deleted_at', 'pending_sync', 'sync_device']))
+    const tagSql = getDb()
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tags'")
+      .get() as { sql: string }
+    expect(tagSql.sql.toUpperCase()).not.toContain('UNIQUE')
   })
 
   it('WAL / foreign_keys / synchronous / busy_timeout 生效', () => {

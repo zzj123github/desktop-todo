@@ -3,7 +3,8 @@ import SwiftData
 
 enum WidgetSync {
     static func refresh(_ context: ModelContext) {
-        let tasks = (try? context.fetch(FetchDescriptor<TodoTask>())) ?? []
+        let alive = #Predicate<TodoTask> { $0.deletedAt == nil }
+        let tasks = (try? context.fetch(FetchDescriptor<TodoTask>(predicate: alive))) ?? []
         let now = Date.now
         let today = tasks.filter { t in
             (t.due.map { DT.isToday($0, now) } ?? false) || t.isOverdue(now)

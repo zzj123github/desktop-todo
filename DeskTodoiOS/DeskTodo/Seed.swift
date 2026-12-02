@@ -1,9 +1,11 @@
 import Foundation
 import SwiftData
 
+@MainActor
 enum Seed {
     static func populateIfNeeded(_ context: ModelContext) {
-        let count = (try? context.fetchCount(FetchDescriptor<TodoTask>())) ?? 0
+        let alive = #Predicate<TodoTask> { $0.deletedAt == nil }
+        let count = (try? context.fetchCount(FetchDescriptor<TodoTask>(predicate: alive))) ?? 0
         guard count == 0 else { return }
 
         let work = Project(name: "工作", colorHex: 0x6E8FB8)
@@ -35,12 +37,23 @@ enum Seed {
         tasks.forEach { context.insert($0) }
         try? context.save()
         WidgetSync.refresh(context)
+        SyncCenter.poke(context)
     }
 
     static func reset(_ context: ModelContext) {
-        try? context.delete(model: TodoTask.self)
-        try? context.delete(model: Project.self)
-        try? context.delete(model: Tag.self)
+        let now = Date.now
+        for task in (try? context.fetch(FetchDescriptor<TodoTask>())) ?? [] where task.deletedAt == nil {
+            task.deletedAt = now
+            SyncTouch.mark(task)
+        }
+        for project in (try? context.fetch(FetchDescriptor<Project>())) ?? [] where project.deletedAt == nil {
+            project.deletedAt = now
+            SyncTouch.mark(project)
+        }
+        for tag in (try? context.fetch(FetchDescriptor<Tag>())) ?? [] where tag.deletedAt == nil {
+            tag.deletedAt = now
+            SyncTouch.mark(tag)
+        }
         try? context.save()
         populateIfNeeded(context)
     }

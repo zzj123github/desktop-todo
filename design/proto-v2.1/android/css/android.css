@@ -2,7 +2,7 @@
    桌面待办 · Android 交互原型（提案 v2.1 · 待确认）
    令牌唯一来源：../../ui/tokens.css（与桌面基线共用）
    组件视觉沿用桌面基线，按 Android 触控放大命中区（≥48dp）；
-   导航为 Material 底栏 + 中央 FAB，不另造色系。
+   导航为底栏五个控件同一行（今天 / 视图 / 添加 / 已完成 / 设置），不另造色系。
    ========================================================= */
 @font-face{
   font-family:'InterVariable';
@@ -98,13 +98,11 @@ input:focus-visible,textarea:focus-visible{outline:none;box-shadow:none}
 .page{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px 16px 20px;scrollbar-width:none}
 .page::-webkit-scrollbar{display:none}
 
-/* 底部导航：今天 / 视图 / 空隙 / 已完成 / 设置，中央陶土 FAB */
-.nav-wrap{position:relative;flex:none;z-index:30}
-.tabbar{height:78px;display:grid;grid-template-columns:1fr 1fr 64px 1fr 1fr;align-items:flex-start;
-  padding:10px 4px 18px;background:rgba(250,248,242,.96);backdrop-filter:blur(16px);
+/* 底部导航：今天 / 视图 / 添加 / 已完成 / 设置，同一行垂直居中 */
+.tabbar{flex:none;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;
+  padding:8px 4px 16px;background:rgba(250,248,242,.96);backdrop-filter:blur(16px);
   border-top:1px solid var(--hairline)}
-.tab-gap{display:block}
-.tab-item{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;
+.tab-item{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
   padding:0;cursor:pointer;color:var(--muted);min-height:48px}
 .tab-item .ind{width:56px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;
   transition:background var(--dur-feedback)}
@@ -113,13 +111,13 @@ input:focus-visible,textarea:focus-visible{outline:none;box-shadow:none}
 .tab-item.on{color:var(--accent-deep)}
 .tab-item.on .ind{background:var(--accent-soft)}
 .tab-item.on .ic{stroke-width:1.9}
-.fab{position:absolute;left:50%;top:-18px;transform:translateX(-50%);width:52px;height:52px;border:0;border-radius:16px;
-  background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:32;
-  box-shadow:0 6px 16px rgba(150,75,50,.38),inset 0 1px 0 rgba(255,255,255,.18);
+.tab-add{justify-self:center;width:44px;height:44px;border:0;border-radius:14px;
+  background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  box-shadow:0 2px 6px rgba(150,75,50,.28),inset 0 1px 0 rgba(255,255,255,.18);
   transition:background var(--dur-feedback),transform var(--dur-instant)}
-.fab:hover{background:var(--accent-hover)}
-.fab:active{transform:translateX(-50%) scale(.96)}
-.fab .ic{width:22px;height:22px;stroke-width:2.2}
+.tab-add:hover{background:var(--accent-hover)}
+.tab-add:active{transform:scale(.96)}
+.tab-add .ic{width:22px;height:22px;stroke-width:2.2}
 
 /* ================= 页头（iOS 大标题，衬线展示级） ================= */
 .phead{padding:8px 2px 0}

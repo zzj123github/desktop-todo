@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var tab: AppTab = .today
     @State private var showAdd = false
     @StateObject private var toast = ToastCenter()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var didSeed = false
 
     var body: some View {
@@ -24,6 +25,7 @@ struct RootView: View {
         .onAppear {
             if !didSeed { Seed.populateIfNeeded(context); didSeed = true }
             WidgetSync.refresh(context)
+            SyncCenter.poke(context)
             switch UserDefaults.standard.string(forKey: "startTab") {
             case "views": tab = .views
             case "done": tab = .done
@@ -31,6 +33,9 @@ struct RootView: View {
             default: break
             }
             if UserDefaults.standard.bool(forKey: "autoAdd") { showAdd = true }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { SyncCenter.poke(context) }
         }
         .preferredColorScheme(.light)
         .tint(T.accent)

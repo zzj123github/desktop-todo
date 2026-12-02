@@ -5,9 +5,9 @@ struct ManageSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var toast: ToastCenter
-    @Query(sort: \Project.createdAt) private var projects: [Project]
-    @Query(sort: \Tag.createdAt) private var tags: [Tag]
-    @Query private var tasks: [TodoTask]
+    @Query(filter: #Predicate<Project> { $0.deletedAt == nil }, sort: \Project.createdAt) private var projects: [Project]
+    @Query(filter: #Predicate<Tag> { $0.deletedAt == nil }, sort: \Tag.createdAt) private var tags: [Tag]
+    @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }) private var tasks: [TodoTask]
 
     @State private var newProject = ""
     @State private var newTag = ""
@@ -128,12 +128,14 @@ struct ManageSheet: View {
         guard !projects.contains(where: { $0.name == name }) else { toast.show("项目名已存在"); return }
         context.insert(Project(name: name, colorHex: palette[projects.count % palette.count]))
         try? context.save(); newProject = ""
+        SyncCenter.poke(context)
     }
     func addTag() {
         let name = newTag.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         guard !tags.contains(where: { $0.name == name }) else { toast.show("标签名已存在"); return }
         context.insert(Tag(name: name)); try? context.save(); newTag = ""
+        SyncCenter.poke(context)
     }
 
     func commitRenameProject() {
@@ -144,7 +146,9 @@ struct ManageSheet: View {
         let old = p.name
         for t in tasks where t.project == old { t.project = name }
         p.name = name
+        SyncTouch.mark(p)
         try? context.save(); renameProject = nil
+        SyncCenter.poke(context)
     }
     func commitRenameTag() {
         guard let tag = renameTag else { return }
@@ -156,34 +160,59 @@ struct ManageSheet: View {
             if let i = t.tags.firstIndex(of: old) { t.tags[i] = name }
         }
         tag.name = name
+        SyncTouch.mark(tag)
         try? context.save(); renameTag = nil
+        SyncCenter.poke(context)
     }
 
     func commitDeleteProject() {
         guard let p = deleteProject else { return }
-        let name = p.name, hex = p.colorHex
+        let name = p.name
         let affected = tasks.filter { $0.project == name }
-        for t in affected { t.project = nil }
-        context.delete(p); try? context.save()
+        for t in affected {
+            t.project = nil
+            t.projectId = ""
+            SyncTouch.mark(t)
+        }
+        p.deletedAt = .now
+        SyncTouch.mark(p)
+        try? context.save()
         deleteProject = nil
+        SyncCenter.poke(context)
         toast.show("已删除项目「\(name)」") {
-            let np = Project(name: name, colorHex: hex)
-            context.insert(np)
-            for t in affected { t.project = name }
+            p.deletedAt = nil
+            SyncTouch.mark(p)
+            for t in affected {
+                t.project = name
+                SyncTouch.mark(t)
+            }
             try? context.save()
+            SyncCenter.poke(context)
         }
     }
     func commitDeleteTag() {
         guard let tag = deleteTag else { return }
         let name = tag.name
         let affected = tasks.filter { $0.tags.contains(name) }
-        for t in affected { t.tags.removeAll { $0 == name } }
-        context.delete(tag); try? context.save()
+        for t in affected {
+            t.tags.removeAll { $0 == name }
+            t.tagIds.removeAll { $0 == tag.syncId }
+            SyncTouch.mark(t)
+        }
+        tag.deletedAt = .now
+        SyncTouch.mark(tag)
+        try? context.save()
         deleteTag = nil
+        SyncCenter.poke(context)
         toast.show("已删除标签「\(name)」") {
-            context.insert(Tag(name: name))
-            for t in affected { t.tags.append(name) }
+            tag.deletedAt = nil
+            SyncTouch.mark(tag)
+            for t in affected {
+                t.tags.append(name)
+                SyncTouch.mark(t)
+            }
             try? context.save()
+            SyncCenter.poke(context)
         }
     }
 }

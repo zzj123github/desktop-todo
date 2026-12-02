@@ -6,16 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -75,7 +72,7 @@ fun DeskRoot(model: DeskModel, onNotify: (Boolean) -> Unit, onPinWidget: () -> U
                 Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 72.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(ToastBg)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -99,28 +96,25 @@ fun DeskRoot(model: DeskModel, onNotify: (Boolean) -> Unit, onPinWidget: () -> U
 
 @Composable
 private fun BottomBar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding()) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HairlineSoft))
-            Row(Modifier.fillMaxWidth().height(62.dp).background(Card), verticalAlignment = Alignment.CenterVertically) {
-                NavTab("今天", Icons.Outlined.WbSunny, tab == Tab.Today) { onTab(Tab.Today) }
-                NavTab("视图", Icons.Outlined.GridView, tab == Tab.Views) { onTab(Tab.Views) }
-                Spacer(Modifier.width(72.dp))
-                NavTab("已完成", Icons.Outlined.CheckCircle, tab == Tab.Done) { onTab(Tab.Done) }
-                NavTab("设置", Icons.Outlined.Settings, tab == Tab.Settings) { onTab(Tab.Settings) }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().background(Card)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HairlineSoft))
+        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+            NavTab("今天", Icons.Outlined.WbSunny, tab == Tab.Today) { onTab(Tab.Today) }
+            NavTab("视图", Icons.Outlined.GridView, tab == Tab.Views) { onTab(Tab.Views) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Accent)
+                        .clickable(onClick = onAdd),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Add, "添加任务", tint = OnAccent, modifier = Modifier.size(24.dp))
+                }
             }
-        }
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-18).dp)
-                .size(52.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Accent)
-                .clickable(onClick = onAdd),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Add, "添加任务", tint = OnAccent, modifier = Modifier.size(26.dp))
+            NavTab("已完成", Icons.Outlined.CheckCircle, tab == Tab.Done) { onTab(Tab.Done) }
+            NavTab("设置", Icons.Outlined.Settings, tab == Tab.Settings) { onTab(Tab.Settings) }
         }
     }
 }

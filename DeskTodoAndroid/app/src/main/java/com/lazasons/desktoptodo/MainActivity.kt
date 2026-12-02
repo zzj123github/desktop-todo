@@ -15,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
 import com.lazasons.desktoptodo.data.Repo
+import com.lazasons.desktoptodo.data.SyncScheduler
 import com.lazasons.desktoptodo.notify.Notifier
 import com.lazasons.desktoptodo.notify.ReminderScheduler
 import com.lazasons.desktoptodo.ui.DeskModel
@@ -47,10 +48,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SyncScheduler.install(this)
         enableEdgeToEdge()
         setContent {
             DeskTheme { DeskAppScreen(model, ::requestNotify, ::pinWidget) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SyncScheduler.poke(this)
     }
 
     private fun requestNotify(want: Boolean) {

@@ -6,8 +6,8 @@ struct EditSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var toast: ToastCenter
-    @Query(sort: \Project.createdAt) private var projects: [Project]
-    @Query(sort: \Tag.createdAt) private var tags: [Tag]
+    @Query(filter: #Predicate<Project> { $0.deletedAt == nil }, sort: \Project.createdAt) private var projects: [Project]
+    @Query(filter: #Predicate<Tag> { $0.deletedAt == nil }, sort: \Tag.createdAt) private var tags: [Tag]
 
     @State private var showDate = false
     @State private var newURL = ""
@@ -185,13 +185,15 @@ struct EditSheet: View {
         if let u = URL(string: link.url), u.scheme?.hasPrefix("http") == true {
             UIApplication.shared.open(u)
         } else {
-            toast.show("本地路径在 iOS 上不可直接打开")
+            toast.show("只能在电脑上打开")
         }
     }
 
     func commit() {
+        SyncTouch.mark(task)
         try? context.save()
         Notifications.schedule(for: task)
         WidgetSync.refresh(context)
+        SyncCenter.poke(context)
     }
 }

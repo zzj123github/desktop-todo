@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct TodayView: View {
-    @Query private var all: [TodoTask]
+    @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }) private var all: [TodoTask]
     private var now: Date { .now }
     private var todayTasks: [TodoTask] {
         all.filter { t in

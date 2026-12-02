@@ -12,11 +12,11 @@
   - 验证：`pnpm typecheck` 0 错误；`node scripts/run-tests.cjs` 11 文件 161 用例全过；验收记录 `docs/acceptance/M6-ACCEPTANCE.md`（含截图 `docs/acceptance/screens/`）。
   - 已知限制：本机 DSH 会话无法做鼠标级 GUI 自动化（拖动、托盘菜单、原生对话框按钮、真实文件拖放），这几项为人工待验；打包产物需从 workspace 外目录启动验证。
 
-## 当前状态（2026-11-29）：Android v1 已上架 appfactory
+## 当前状态（2026-11-30）：Android 1.0.1 已上架 appfactory
 
 - 工程：`DeskTodoAndroid/`（Kotlin + Compose + Room + Glance，minSdk 26）。不改桌面 `src/`。
-- 安装页：https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje
-- 验证：领域单测 6 项通过，debug APK 已打出。本机无模拟器、无已连接设备，界面未在真机点过。
+- 安装页：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG （1.0.1，versionCode 2；底栏加号与页签同一行，表单可滚到下方并避开键盘）
+- 验证：领域单测 6 项通过，debug APK 已上传。本机无模拟器、无已连接设备，界面未在真机点过。
 
 ## 当前状态（2026-11-23 更新）：macOS 版本完成并验收（通过，仅 Apple 芯片 arm64）
 

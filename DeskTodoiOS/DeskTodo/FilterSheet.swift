@@ -4,8 +4,8 @@ import SwiftData
 struct FilterSheet: View {
     @Binding var filter: FilterState
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Project.createdAt) private var projects: [Project]
-    @Query(sort: \Tag.createdAt) private var tags: [Tag]
+    @Query(filter: #Predicate<Project> { $0.deletedAt == nil }, sort: \Project.createdAt) private var projects: [Project]
+    @Query(filter: #Predicate<Tag> { $0.deletedAt == nil }, sort: \Tag.createdAt) private var tags: [Tag]
     @State private var showDate = false
     @State private var customDate: Date? = nil
 

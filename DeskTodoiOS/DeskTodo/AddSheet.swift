@@ -5,8 +5,8 @@ struct AddSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var toast: ToastCenter
-    @Query(sort: \Project.createdAt) private var projects: [Project]
-    @Query(sort: \Tag.createdAt) private var tags: [Tag]
+    @Query(filter: #Predicate<Project> { $0.deletedAt == nil }, sort: \Project.createdAt) private var projects: [Project]
+    @Query(filter: #Predicate<Tag> { $0.deletedAt == nil }, sort: \Tag.createdAt) private var tags: [Tag]
 
     @State private var text = ""
     @State private var project: String? = nil
@@ -117,6 +117,7 @@ struct AddSheet: View {
         try? context.save()
         Notifications.schedule(for: task)
         WidgetSync.refresh(context)
+        SyncCenter.poke(context)
         Haptic.success()
         toast.show("已添加「\(task.title)」")
         dismiss()

@@ -27,3 +27,8 @@ __pycache__/
 
 # Electron 单实例锁残留（在项目根直接启动 Electron 时产生）
 Singleton*
+
+# 数据库口令与同步服务本地配置，不入库
+数据库信息.txt
+sync-server/.env
+sync-server/node_modules/

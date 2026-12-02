@@ -147,13 +147,14 @@ private fun TaskLine(task: Task, state: UiState, model: DeskModel, now: Long) {
         SwipeTask(task, state.settings.haptics, { model.toggleDone(task.id) }, { model.deleteFromSwipe(task.id) }) {
             TaskCard(task, state.projects, state.tags, now, state.settings.haptics, { model.openEdit(task.id) }, { model.toggleDone(task.id) }) {
                 val link = task.links.firstOrNull() ?: return@TaskCard
-                if (link.kind != "web" && link.url.startsWith("/") && !File(link.url).exists()) {
-                    model.note("找不到该位置")
+                val http = link.kind == "web" || link.url.startsWith("http://", true) || link.url.startsWith("https://", true)
+                if (!http && !File(link.url).exists()) {
+                    model.note("只能在电脑上打开")
                     return@TaskCard
                 }
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (link.url.startsWith("/")) "file://${link.url}" else link.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.onFailure { model.note("找不到该位置") }
+                }.onFailure { model.note(if (http) "找不到该位置" else "只能在电脑上打开") }
             }
         }
     }
@@ -226,7 +227,7 @@ fun SettingsPage(state: UiState, model: DeskModel, onNotify: (Boolean) -> Unit, 
             ActionRow("主屏幕小组件", "把「今天」加到主屏幕") { onPinWidget() }
             ActionRow("使用说明") { model.openHelp() }
             Text(
-                "桌面待办 · Android 1.0.0\n数据只保存在本机",
+                "桌面待办 · Android 1.0.2\n数据只保存在本机",
                 color = Faint,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

@@ -11,7 +11,8 @@ import type {
   TaskPriority,
   TaskUpdatePatch
 } from '../../shared/types'
-import { getDb, transaction, type SqliteDatabase } from '../db'
+import { getDb, syncDeviceId, transaction, type SqliteDatabase } from '../db'
+import { notifyLocalChange } from '../sync/client'
 import {
   addDays,
   buildFilterWhere,
@@ -94,7 +95,7 @@ function tagRelationsForTasks(taskIds: readonly string[]): Map<string, TagRelati
       `SELECT tt.task_id AS task_id, tt.tag_id AS tag_id, g.kind AS kind
        FROM task_tags tt
        JOIN tags g ON g.id = tt.tag_id
-       WHERE tt.task_id IN (${placeholders})
+       WHERE tt.task_id IN (${placeholders}) AND g.deleted_at IS NULL
        ORDER BY tt.task_id ASC, tt.rowid ASC`
     )
     .all(...taskIds) as Array<{ task_id: string; tag_id: string; kind: string }>
@@ -161,7 +162,10 @@ export function listTasks(options: ListTasksOptions = {}): TaskDTO[] {
   if (builtinView === 'done') normalized.status = 'all'
   const filterSql = buildFilterWhere(normalized, now)
 
-  const where = scopeWhere ? `${scopeWhere} AND (${filterSql.where})` : filterSql.where
+  const alive = 't.deleted_at IS NULL'
+  const where = scopeWhere
+    ? `${alive} AND ${scopeWhere} AND (${filterSql.where})`
+    : `${alive} AND (${filterSql.where})`
   const params = [...scopeParams, ...filterSql.params]
   const orderStatus = builtinView === 'done' ? 'done' : normalized.status
   const orderBy = taskOrderBy(orderStatus)
@@ -175,13 +179,17 @@ export function listTasks(options: ListTasksOptions = {}): TaskDTO[] {
 // listTasks 里 scope 参数需要与 where 一起构造，单独保存
 
 export function getTask(id: string): TaskDTO | null {
-  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined
+  const row = getDb()
+    .prepare('SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL')
+    .get(id) as TaskRow | undefined
   if (!row) return null
   return buildTaskDtos([row])[0] ?? null
 }
 
 function requireTask(id: string): TaskRow {
-  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined
+  const row = getDb()
+    .prepare('SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL')
+    .get(id) as TaskRow | undefined
   if (!row) throw new Error('任务不存在')
   return row
 }
@@ -205,7 +213,9 @@ function setTaskRelations(
 ): void {
   let project = projectId
   const tagIdsToInsert: string[] = []
-  const lookup = database.prepare('SELECT id, kind FROM tags WHERE id = ?')
+  const lookup = database.prepare(
+    'SELECT id, kind FROM tags WHERE id = ? AND deleted_at IS NULL'
+  )
 
   for (const tagId of tagIds) {
     const tag = lookup.get(tagId) as { id: string; kind: string } | undefined
@@ -248,22 +258,26 @@ export function createTask(input: TaskCreateInput, now: number = Date.now()): Ta
   const projectId = input.projectId ? String(input.projectId) : null
   const links = Array.isArray(input.links) ? input.links : []
 
-  return transaction((database) => {
+  const created = transaction((database) => {
     const id = randomUUID()
     database
       .prepare(
-        `INSERT INTO tasks (id, title, note, status, priority, due_at, created_at, updated_at, completed_at, sort_order)
-         VALUES (?, ?, ?, 0, ?, ?, ?, ?, NULL, ?)`
+        `INSERT INTO tasks (
+           id, title, note, status, priority, due_at, created_at, updated_at, completed_at, sort_order,
+           pending_sync, sync_device
+         ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, NULL, ?, 1, ?)`
       )
-      .run(id, title, note, priority, dueAt, now, now, nextTaskSortOrder(database))
+      .run(id, title, note, priority, dueAt, now, now, nextTaskSortOrder(database), syncDeviceId(database))
     setTaskRelations(database, id, tagIds, projectId)
     links.forEach((link, index) =>
       insertLink(database, id, { target: link.target, display: link.display }, index)
     )
-    const created = getTask(id)
-    if (!created) throw new Error('任务创建失败')
-    return created
+    const row = getTask(id)
+    if (!row) throw new Error('任务创建失败')
+    return row
   })
+  notifyLocalChange()
+  return created
 }
 
 export function updateTask(
@@ -272,7 +286,7 @@ export function updateTask(
   now: number = Date.now()
 ): TaskDTO {
   if (!patch || typeof patch !== 'object') throw new Error('无效的任务修改')
-  return transaction((database) => {
+  const updatedTask = transaction((database) => {
     requireTask(id)
     const fields: string[] = []
     const params: unknown[] = []
@@ -297,10 +311,10 @@ export function updateTask(
     }
 
     if (fields.length > 0) {
-      fields.push('updated_at = ?')
-      params.push(now)
+      fields.push('updated_at = ?', 'pending_sync = 1', 'sync_device = ?')
+      params.push(now, syncDeviceId(database))
       database
-        .prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`)
+        .prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`)
         .run(...params, id)
     }
 
@@ -321,36 +335,61 @@ export function updateTask(
     }
 
     if (fields.length === 0) {
-      database.prepare('UPDATE tasks SET updated_at = ? WHERE id = ?').run(now, id)
+      database
+        .prepare(
+          'UPDATE tasks SET updated_at = ?, pending_sync = 1, sync_device = ? WHERE id = ? AND deleted_at IS NULL'
+        )
+        .run(now, syncDeviceId(database), id)
     }
 
     const updated = getTask(id)
     if (!updated) throw new Error('任务不存在')
     return updated
   })
+  notifyLocalChange()
+  return updatedTask
 }
 
 /** 勾选/取消勾选：完成写 completed_at，取消清空 */
 export function toggleTask(id: string, done: boolean, now: number = Date.now()): TaskDTO {
-  return transaction((database) => {
+  const updated = transaction((database) => {
     requireTask(id)
+    const deviceId = syncDeviceId(database)
     if (done) {
       database
-        .prepare('UPDATE tasks SET status = 1, completed_at = ?, updated_at = ? WHERE id = ?')
-        .run(now, now, id)
+        .prepare(
+          'UPDATE tasks SET status = 1, completed_at = ?, updated_at = ?, pending_sync = 1, sync_device = ? WHERE id = ? AND deleted_at IS NULL'
+        )
+        .run(now, now, deviceId, id)
     } else {
       database
-        .prepare('UPDATE tasks SET status = 0, completed_at = NULL, updated_at = ? WHERE id = ?')
-        .run(now, id)
+        .prepare(
+          'UPDATE tasks SET status = 0, completed_at = NULL, updated_at = ?, pending_sync = 1, sync_device = ? WHERE id = ? AND deleted_at IS NULL'
+        )
+        .run(now, deviceId, id)
     }
-    const updated = getTask(id)
-    if (!updated) throw new Error('任务不存在')
-    return updated
+    const row = getTask(id)
+    if (!row) throw new Error('任务不存在')
+    return row
   })
+  notifyLocalChange()
+  return updated
 }
 
-export function deleteTask(id: string): { ok: true } {
-  getDb().prepare('DELETE FROM tasks WHERE id = ?').run(id)
+export function deleteTask(id: string, now: number = Date.now()): { ok: true } {
+  const database = getDb()
+  database
+    .prepare('DELETE FROM links WHERE task_id = ?')
+    .run(id)
+  database.prepare('DELETE FROM task_tags WHERE task_id = ?').run(id)
+  database
+    .prepare(
+      `UPDATE tasks
+       SET deleted_at = ?, updated_at = ?, pending_sync = 1, sync_device = ?
+       WHERE id = ? AND deleted_at IS NULL`
+    )
+    .run(now, now, syncDeviceId(database), id)
+  notifyLocalChange()
   return { ok: true }
 }
 
@@ -359,7 +398,7 @@ export function countTodayPending(now: number = Date.now()): number {
   const tomorrow = addDays(startOfDay(now), 1)
   const row = getDb()
     .prepare(
-      'SELECT COUNT(*) AS count FROM tasks t WHERE t.status = 0 AND t.due_at IS NOT NULL AND t.due_at < ?'
+      'SELECT COUNT(*) AS count FROM tasks t WHERE t.deleted_at IS NULL AND t.status = 0 AND t.due_at IS NOT NULL AND t.due_at < ?'
     )
     .get(tomorrow) as { count: number }
   return row.count

@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var showManage = false
     @State private var showHelp = false
     @State private var confirmReset = false
-    @Query private var tasks: [TodoTask]
+    @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }) private var tasks: [TodoTask]
 
     var body: some View {
         NavigationStack {

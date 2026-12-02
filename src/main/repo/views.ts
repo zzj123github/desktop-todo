@@ -4,7 +4,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { FilterDTO, SavedViewDTO } from '../../shared/types'
-import { getDb, transaction } from '../db'
+import { getDb, syncDeviceId, transaction } from '../db'
+import { notifyLocalChange } from '../sync/client'
 import { normalizeFilter } from '../filterSql'
 
 export interface SavedViewRow {
@@ -35,13 +36,17 @@ export function mapViewRow(row: SavedViewRow): SavedViewDTO {
 
 export function listViews(): SavedViewDTO[] {
   const rows = getDb()
-    .prepare('SELECT * FROM views ORDER BY sort_order ASC, created_at ASC, rowid ASC')
+    .prepare(
+      'SELECT * FROM views WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC, rowid ASC'
+    )
     .all() as SavedViewRow[]
   return rows.map(mapViewRow)
 }
 
 export function getView(id: string): SavedViewDTO | null {
-  const row = getDb().prepare('SELECT * FROM views WHERE id = ?').get(id) as SavedViewRow | undefined
+  const row = getDb()
+    .prepare('SELECT * FROM views WHERE id = ? AND deleted_at IS NULL')
+    .get(id) as SavedViewRow | undefined
   return row ? mapViewRow(row) : null
 }
 
@@ -58,45 +63,69 @@ export function saveView(input: SaveViewInput): SavedViewDTO {
   const filterJson = JSON.stringify(normalizeFilter(input.filter))
   const db = getDb()
   if (input.id) {
-    const existing = db.prepare('SELECT id FROM views WHERE id = ?').get(input.id)
+    const existing = db
+      .prepare('SELECT id FROM views WHERE id = ? AND deleted_at IS NULL')
+      .get(input.id)
     if (!existing) throw new Error('视图不存在')
-    db.prepare('UPDATE views SET name = ?, filter_json = ? WHERE id = ?').run(
-      name,
-      filterJson,
-      input.id
-    )
+    const now = Date.now()
+    db.prepare(
+      `UPDATE views SET name = ?, filter_json = ?, updated_at = ?, pending_sync = 1, sync_device = ?
+       WHERE id = ?`
+    ).run(name, filterJson, now, syncDeviceId(db), input.id)
     const updated = getView(input.id)
     if (!updated) throw new Error('视图不存在')
+    notifyLocalChange()
     return updated
   }
   const id = randomUUID()
   const row = db
-    .prepare('SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM views')
+    .prepare('SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM views WHERE deleted_at IS NULL')
     .get() as { max_order: number }
   const createdAt = Date.now()
   db.prepare(
-    'INSERT INTO views (id, name, filter_json, sort_order, created_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(id, name, filterJson, row.max_order + 1, createdAt)
+    `INSERT INTO views (id, name, filter_json, sort_order, created_at, updated_at, pending_sync, sync_device)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+  ).run(id, name, filterJson, row.max_order + 1, createdAt, createdAt, syncDeviceId(db))
   const created = getView(id)
   if (!created) throw new Error('视图创建失败')
+  notifyLocalChange()
   return created
 }
 
-export function deleteView(id: string): { ok: true } {
-  getDb().prepare('DELETE FROM views WHERE id = ?').run(id)
+export function deleteView(id: string, now: number = Date.now()): { ok: true } {
+  const db = getDb()
+  db.prepare(
+    `UPDATE views SET deleted_at = ?, updated_at = ?, pending_sync = 1, sync_device = ?
+     WHERE id = ? AND deleted_at IS NULL`
+  ).run(now, now, syncDeviceId(db), id)
+  notifyLocalChange()
   return { ok: true }
 }
 
 /** 清空并重建视图（导入用；保持插入顺序） */
 export function replaceAllViews(views: ReadonlyArray<{ name: string; filter: FilterDTO }>): void {
   transaction((db) => {
-    db.prepare('DELETE FROM views').run()
-    const insert = db.prepare(
-      'INSERT INTO views (id, name, filter_json, sort_order, created_at) VALUES (?, ?, ?, ?, ?)'
-    )
     const now = Date.now()
+    const deviceId = syncDeviceId(db)
+    db.prepare(
+      `UPDATE views SET deleted_at = ?, updated_at = ?, pending_sync = 1, sync_device = ?
+       WHERE deleted_at IS NULL`
+    ).run(now, now, deviceId)
+    const insert = db.prepare(
+      `INSERT INTO views (id, name, filter_json, sort_order, created_at, updated_at, pending_sync, sync_device)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+    )
     views.forEach((view, index) => {
-      insert.run(randomUUID(), view.name, JSON.stringify(normalizeFilter(view.filter)), index, now)
+      insert.run(
+        randomUUID(),
+        view.name,
+        JSON.stringify(normalizeFilter(view.filter)),
+        index,
+        now,
+        now,
+        deviceId
+      )
     })
   })
+  notifyLocalChange()
 }

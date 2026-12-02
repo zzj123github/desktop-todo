@@ -4,7 +4,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { LinkDTO, LinkKind, OpenResult } from '../../shared/types'
-import { getDb, type SqliteDatabase } from '../db'
+import { getDb, syncDeviceId, type SqliteDatabase } from '../db'
+import { notifyLocalChange } from '../sync/client'
 import {
   classifyTarget,
   defaultDisplayName,
@@ -51,7 +52,7 @@ export function listLinksForTasks(taskIds: readonly string[]): Map<string, LinkD
   const placeholders = taskIds.map(() => '?').join(', ')
   const rows = getDb()
     .prepare(
-      `SELECT * FROM links WHERE task_id IN (${placeholders}) ORDER BY task_id ASC, sort_order ASC, rowid ASC`
+      `SELECT * FROM links WHERE deleted_at IS NULL AND task_id IN (${placeholders}) ORDER BY task_id ASC, sort_order ASC, rowid ASC`
     )
     .all(...taskIds) as LinkRow[]
   for (const row of rows) {
@@ -67,12 +68,24 @@ export function listLinks(taskId: string): LinkDTO[] {
 }
 
 export function getLink(id: string): LinkDTO | null {
-  const row = getDb().prepare('SELECT * FROM links WHERE id = ?').get(id) as LinkRow | undefined
+  const row = getDb()
+    .prepare('SELECT * FROM links WHERE id = ? AND deleted_at IS NULL')
+    .get(id) as LinkRow | undefined
   return row ? mapLinkRow(row) : null
 }
 
+function touchTask(database: SqliteDatabase, taskId: string): void {
+  database
+    .prepare(
+      'UPDATE tasks SET updated_at = ?, pending_sync = 1, sync_device = ? WHERE id = ? AND deleted_at IS NULL'
+    )
+    .run(Date.now(), syncDeviceId(database), taskId)
+}
+
 function requireTask(taskId: string): void {
-  const row = getDb().prepare('SELECT id FROM tasks WHERE id = ?').get(taskId)
+  const row = getDb()
+    .prepare('SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL')
+    .get(taskId)
   if (!row) throw new Error('任务不存在')
 }
 
@@ -125,11 +138,22 @@ export function insertLink(
 export function addLink(taskId: string, target: string, display?: string): LinkDTO {
   requireTask(taskId)
   const db = getDb()
-  return insertLink(db, taskId, { target, display }, nextSortOrder(db, taskId))
+  const created = insertLink(db, taskId, { target, display }, nextSortOrder(db, taskId))
+  touchTask(db, taskId)
+  notifyLocalChange()
+  return created
 }
 
 export function removeLink(id: string): { ok: true } {
-  getDb().prepare('DELETE FROM links WHERE id = ?').run(id)
+  const db = getDb()
+  const row = db.prepare('SELECT task_id FROM links WHERE id = ?').get(id) as
+    | { task_id: string }
+    | undefined
+  db.prepare('DELETE FROM links WHERE id = ?').run(id)
+  if (row) {
+    touchTask(db, row.task_id)
+    notifyLocalChange()
+  }
   return { ok: true }
 }
 
@@ -169,6 +193,8 @@ export function replaceLinkTarget(
     display,
     id
   )
+  touchTask(db, row.task_id)
+  notifyLocalChange()
   return { ok: true, link: getLink(id) ?? undefined }
 }
 

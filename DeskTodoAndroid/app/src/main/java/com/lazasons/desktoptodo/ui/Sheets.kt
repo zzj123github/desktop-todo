@@ -1,22 +1,33 @@
 package com.lazasons.desktoptodo.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,12 +47,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -50,15 +63,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import com.lazasons.desktoptodo.domain.Logic
 import com.lazasons.desktoptodo.domain.addDays
 import com.lazasons.desktoptodo.domain.atTime
@@ -74,17 +88,33 @@ import java.time.ZoneId
 @Composable
 fun SheetHost(state: UiState, model: DeskModel) {
     val sheet = state.sheet ?: return
-    Dialog(
-        onDismissRequest = { model.back() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = true),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.32f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {},
+        )
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)),
+        ) {
+            val maxSheet = if (maxHeight == Dp.Infinity) 640.dp else maxHeight * 0.92f
             Column(
                 Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .heightIn(max = 680.dp)
+                    .heightIn(max = maxSheet)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(Card),
+                    .background(Card)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {},
             ) {
                 Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.width(38.dp).height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFDDD6C6)))
@@ -114,9 +144,9 @@ private fun SheetHead(title: String, onClose: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, model: DeskModel) {
+private fun ColumnScope.AddBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, model: DeskModel) {
     val parsed = Logic.parseQuick(draft.title, state.tags, System.currentTimeMillis())
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
         SheetHead("添加任务") { model.closeSheet() }
         Column(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Hairline, RoundedCornerShape(16.dp)).padding(12.dp)) {
             BasicTextField(
@@ -124,7 +154,7 @@ private fun AddBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, mo
                 onValueChange = { value -> model.updateDraft { it.copy(title = value) } },
                 textStyle = TextStyle(color = Ink, fontSize = 15.sp),
                 cursorBrush = SolidColor(Accent),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp).onPreviewKeyEvent { event ->
+                modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp).focusReveal().onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
                         model.submitAdd(); true
                     } else false
@@ -157,8 +187,8 @@ private fun AddBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, mo
 }
 
 @Composable
-private fun EditBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, model: DeskModel) {
-    Column {
+private fun ColumnScope.EditBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, model: DeskModel) {
+    Column(Modifier.weight(1f, fill = false)) {
         SheetHead("编辑任务") { model.closeSheet() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             Label("标题")
@@ -168,7 +198,7 @@ private fun EditBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, m
                     onValueChange = { value -> model.updateDraft { it.copy(title = value) } },
                     textStyle = TextStyle(color = Ink, fontSize = 15.sp),
                     cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusReveal(),
                 )
             }
             Label("备注")
@@ -178,7 +208,7 @@ private fun EditBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, m
                     onValueChange = { value -> model.updateDraft { it.copy(notes = value) } },
                     textStyle = TextStyle(color = Ink, fontSize = 14.sp),
                     cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusReveal(),
                     decorationBox = { inner ->
                         if (draft.notes.isEmpty()) Text("补充说明", color = Faint, fontSize = 14.sp)
                         inner()
@@ -220,7 +250,7 @@ private fun EditBody(draft: com.lazasons.desktoptodo.ui.Draft, state: UiState, m
                         textStyle = TextStyle(color = Ink, fontSize = 13.sp),
                         cursorBrush = SolidColor(Accent),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusReveal(),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { model.addLink() }),
                         decorationBox = { inner ->
@@ -340,34 +370,36 @@ private fun DatePicker(draft: com.lazasons.desktoptodo.ui.Draft, model: DeskMode
 @Composable
 private fun TimeBox(value: String, onChange: (String) -> Unit) {
     Box(Modifier.padding(start = 8.dp).width(44.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Hairline, RoundedCornerShape(8.dp)).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        BasicTextField(value = value, onValueChange = onChange, textStyle = TextStyle(color = Ink, fontSize = 14.sp, textAlign = TextAlign.Center), singleLine = true, cursorBrush = SolidColor(Accent))
+        BasicTextField(value = value, onValueChange = onChange, textStyle = TextStyle(color = Ink, fontSize = 14.sp, textAlign = TextAlign.Center), singleLine = true, cursorBrush = SolidColor(Accent), modifier = Modifier.focusReveal())
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterBody(state: UiState, model: DeskModel) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        SheetHead("筛选") { model.closeSheet() }
-        Label("日期")
-        FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("today" to "今天", "tomorrow" to "明天", "week" to "本周", "overdue" to "已逾期").forEach { (id, name) ->
-                Pick(name, state.filters.date == id, null) { model.toggleDateChip(id) }
+private fun ColumnScope.FilterBody(state: UiState, model: DeskModel) {
+    Column(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            SheetHead("筛选") { model.closeSheet() }
+            Label("日期")
+            FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("today" to "今天", "tomorrow" to "明天", "week" to "本周", "overdue" to "已逾期").forEach { (id, name) ->
+                    Pick(name, state.filters.date == id, null) { model.toggleDateChip(id) }
+                }
+            }
+            Label("项目")
+            FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                state.projects.forEach { project -> Pick(project.name, project.id in state.filters.projects, Color(project.color)) { model.toggleFilterSet("proj", project.id) } }
+            }
+            Label("标签")
+            FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                state.tags.forEach { tag -> Pick("# ${tag.name}", tag.id in state.filters.tags, null) { model.toggleFilterSet("tag", tag.id) } }
+            }
+            Label("优先级")
+            FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("high" to "高", "med" to "中", "low" to "低").forEach { (id, name) -> Pick(name, id in state.filters.priorities, null) { model.toggleFilterSet("prio", id) } }
             }
         }
-        Label("项目")
-        FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            state.projects.forEach { project -> Pick(project.name, project.id in state.filters.projects, Color(project.color)) { model.toggleFilterSet("proj", project.id) } }
-        }
-        Label("标签")
-        FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            state.tags.forEach { tag -> Pick("# ${tag.name}", tag.id in state.filters.tags, null) { model.toggleFilterSet("tag", tag.id) } }
-        }
-        Label("优先级")
-        FlowRow(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("high" to "高", "med" to "中", "low" to "低").forEach { (id, name) -> Pick(name, id in state.filters.priorities, null) { model.toggleFilterSet("prio", id) } }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             TextButton(onClick = { model.clearFilters() }) { Text("清除全部", color = Muted) }
             Spacer(Modifier.weight(1f))
             Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Accent).clickable { model.closeSheet() }.padding(horizontal = 18.dp, vertical = 10.dp)) {
@@ -378,12 +410,12 @@ private fun FilterBody(state: UiState, model: DeskModel) {
 }
 
 @Composable
-private fun ManageBody(scope: String, state: UiState, model: DeskModel) {
+private fun ColumnScope.ManageBody(scope: String, state: UiState, model: DeskModel) {
     var editing by remember { mutableStateOf<String?>(null) }
     var draftName by remember { mutableStateOf("") }
     var newProject by remember { mutableStateOf("") }
     var newTag by remember { mutableStateOf("") }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         SheetHead(when (scope) { "proj" -> "管理项目"; "tag" -> "管理标签"; else -> "项目与标签" }) { model.closeSheet() }
         if (scope != "tag") MetaSection("项目", newProject, { newProject = it }, { model.addProject(newProject); newProject = "" }) {
             state.projects.forEach { project ->
@@ -415,7 +447,7 @@ private fun MetaSection(title: String, value: String, onValue: (String) -> Unit,
     Column(Modifier.padding(horizontal = 18.dp)) { rows() }
     Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(FieldBg).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            BasicTextField(value = value, onValueChange = onValue, textStyle = TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Accent), singleLine = true, modifier = Modifier.fillMaxWidth(), decorationBox = { inner ->
+            BasicTextField(value = value, onValueChange = onValue, textStyle = TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = SolidColor(Accent), singleLine = true, modifier = Modifier.fillMaxWidth().focusReveal(), decorationBox = { inner ->
                 if (value.isEmpty()) Text("新${title}名称", color = Faint)
                 inner()
             })
@@ -429,7 +461,7 @@ private fun MetaRow(name: String, count: Int, dot: Color?, editing: Boolean, dra
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (dot != null) Box(Modifier.padding(end = 8.dp).size(9.dp).clip(CircleShape).background(dot))
         if (editing) {
-            BasicTextField(value = draft, onValueChange = onDraft, textStyle = TextStyle(color = Ink, fontSize = 14.sp), modifier = Modifier.weight(1f), singleLine = true, cursorBrush = SolidColor(Accent))
+            BasicTextField(value = draft, onValueChange = onDraft, textStyle = TextStyle(color = Ink, fontSize = 14.sp), modifier = Modifier.weight(1f).focusReveal(), singleLine = true, cursorBrush = SolidColor(Accent))
             Text("保存", color = AccentDeep, modifier = Modifier.clickable(onClick = onSave).padding(8.dp))
         } else {
             Text(name, modifier = Modifier.weight(1f), fontSize = 15.sp)
@@ -441,10 +473,10 @@ private fun MetaRow(name: String, count: Int, dot: Color?, editing: Boolean, dra
 }
 
 @Composable
-private fun HelpBody(model: DeskModel) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+private fun ColumnScope.HelpBody(model: DeskModel) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         SheetHead("使用说明") { model.closeSheet() }
-        HelpBlock("导航", listOf("今天：今天到期与已逾期的任务", "视图：收件箱、已逾期、即将到期、项目与标签", "中间陶土色 ＋：添加任务", "已完成 / 设置：回顾与偏好"))
+        HelpBlock("导航", listOf("今天：今天到期与已逾期的任务", "视图：收件箱、已逾期、即将到期、项目与标签", "底栏中间的陶土色 ＋：与页签同一行，点按添加任务", "已完成 / 设置：回顾与偏好"))
         HelpBlock("添加与编辑", listOf("输入「明天 9:00 写周报 #会议 !高」会识别日期、标签、优先级", "点任务打开编辑；点圆圈直接完成", "右滑完成，左滑删除；删除可以撤销"))
         HelpBlock("小组件与通知", listOf("主屏幕小组件有小尺寸进度摘要和中尺寸今日清单", "通知栏显示今天待办、逾期和接下来一项", "数据只保存在这台手机上"))
         Row(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -478,6 +510,25 @@ private fun ConfirmBody(sheet: Sheet.Confirm, model: DeskModel) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.focusReveal(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, imeBottom) {
+        if (!focused) return@LaunchedEffect
+        requester.bringIntoView()
+        if (imeBottom > 0) {
+            delay(80)
+            requester.bringIntoView()
+        }
+    }
+    return this
+        .bringIntoViewRequester(requester)
+        .onFocusEvent { focused = it.isFocused }
 }
 
 @Composable

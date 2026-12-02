@@ -219,7 +219,7 @@
 - 决策 4 · **纯本地 Room**，不与桌面版或 iOS 同步。
 - 决策 5 · **右滑完成、左滑删除**，与点圆圈并存；删除可撤销。
 - 决策 6 · **原生 Kotlin + Jetpack Compose**，不用 WebView。minSdk 26，target/compile 35。JDK 用本机 Corretto 17。
-- 决策 7 · **debug APK 登记 `projects/desktop-todo.yml` 后上传**。安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje 。启动图标为各密度 PNG，分发页能解出陶土勾。
+- 决策 7 · **debug APK 登记 `projects/desktop-todo.yml` 后上传**。2026-11-29 安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje 。2026-11-30 起当前包为 1.0.1：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG 。启动图标为各密度 PNG，分发页能解出陶土勾。
 - 验证：`LogicTest` 6 项通过；`:app:assembleDebug` 成功。本机没有模拟器，也没有已连接设备，界面未在真机上点过。
 - 影响：工程在仓库顶层 `DeskTodoAndroid/`，不改桌面 `src/` 与 `design/ui/tokens.css`。
 
@@ -229,3 +229,10 @@
 - 栈：SwiftUI + SwiftData（iOS 17+），WidgetKit 小组件，UserNotifications 到期提醒，UIImpactFeedbackGenerator 触感。
 - 设计 token 从 `design/ui/tokens.css` 1:1 映射为 SwiftUI Color/Font 常量（Theme.swift），不新增颜色体系。
 - v1 范围：五槽 Tab（今天/视图/＋/已完成/设置）、小+中+锁屏小组件、仅浅色、纯本地、左滑完成/删除。
+
+## D30 · 2026-12-02 · 三端待办同步（设置界面仍待确认）
+
+- 背景：用户要求按「三端待办双向同步」方案实现。同步引擎按该方案落地；设置里的同步状态是新界面，提案 v2.2 保持待确认，确认前不改三端设置页。
+- 决策：客户端不直连 MySQL。同步走带口令的 HTTPS 接口，整条记录按 `updatedAt` 后写获胜，删除用墓碑。桌面、Android、iOS 本地库仍是界面的数据源。
+- 与 D29 的关系：Android「纯本地、不同步」只保留到这次实现之前。同步引擎已经接上；设置行等 v2.2 确认后再做。
+- 影响：`sync-server/`、`src/main/sync/`、`src/shared/syncEngine.ts`、Android Room 2、iOS SwiftData 同步字段。`design/app/` 未改。
