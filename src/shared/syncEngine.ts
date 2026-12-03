@@ -295,7 +295,8 @@ function mergeById<T extends { id: string }>(primary: T[], extra: Array<T | null
 export async function applySync(
   store: SyncStore,
   request: unknown,
-  now: number
+  now: number,
+  onWrite?: (cursor: number) => void
 ): Promise<SyncResponse> {
   if (!isRecord(request)) throw new SyncProtocolError('请求不合法')
   const deviceId = requireDeviceId(request['deviceId'])
@@ -311,7 +312,8 @@ export async function applySync(
     throw new SyncProtocolError(`单次最多同步 ${SYNC_BATCH_LIMIT} 条`)
   }
 
-  return store.transaction(async (tx) => {
+  const result = await store.transaction(async (tx) => {
+    let wrote = false
     const rejectedTags: string[] = []
     const rejectedTasks: string[] = []
     const rejectedViews: string[] = []
@@ -325,6 +327,7 @@ export async function applySync(
         continue
       }
       await tx.writeTag(tag, await tx.nextRev())
+      wrote = true
     }
     for (const task of tasks) {
       const clock = await tx.getClock('task', task.id)
@@ -340,6 +343,7 @@ export async function applySync(
         continue
       }
       await tx.writeTask(task, await tx.nextRev())
+      wrote = true
     }
     for (const view of views) {
       const clock = await tx.getClock('view', view.id)
@@ -355,6 +359,7 @@ export async function applySync(
         continue
       }
       await tx.writeView(view, await tx.nextRev())
+      wrote = true
     }
 
     const delta = await tx.since(cursor)
@@ -364,12 +369,17 @@ export async function applySync(
       Promise.all(rejectedViews.map((id) => tx.getView(id)))
     ])
     return {
-      cursor: await tx.maxRev(),
-      tasks: mergeById(delta.tasks, taskExtras),
-      tags: mergeById(delta.tags, tagExtras),
-      views: mergeById(delta.views, viewExtras)
+      wrote,
+      response: {
+        cursor: await tx.maxRev(),
+        tasks: mergeById(delta.tasks, taskExtras),
+        tags: mergeById(delta.tags, tagExtras),
+        views: mergeById(delta.views, viewExtras)
+      }
     }
   })
+  if (result.wrote) onWrite?.(result.response.cursor)
+  return result.response
 }
 
 interface Stored<T> {

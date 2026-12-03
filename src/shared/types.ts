@@ -245,6 +245,8 @@ export interface DesktopTodoApi {
     openDataDir(): Promise<OpenResult>
     exportData(): Promise<{ ok: boolean; path?: string; canceled?: boolean }>
     importData(): Promise<{ ok: boolean; count?: number; canceled?: boolean }>
+    syncStatus(): Promise<{ configured: boolean; lastOk: number | null; error: string | null }>
+    syncNow(): Promise<{ configured: boolean; lastOk: number | null; error: string | null }>
   }
   widget: {
     /** 挂件内容高度变化时上报，主进程按内容收缩窗口（max 520，保持位置基准角） */

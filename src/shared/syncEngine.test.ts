@@ -9,6 +9,7 @@ import {
   type TaskDoc
 } from './syncEngine'
 import { createSyncHttpServer } from '../../sync-server/src/http'
+import { SCHEMA_SQL } from '../../sync-server/src/schema'
 
 const NOW = 1_700_000_000_000
 
@@ -290,5 +291,97 @@ describe('同步 HTTP', () => {
     const body = (await accepted.json()) as { cursor: number; tasks: Array<{ id: string }> }
     expect(body.cursor).toBe(1)
     expect(body.tasks.map((item) => item.id)).toEqual(['t1'])
+  })
+
+  it('已完成和未完成在同一张任务表里推上去再拉回来', async () => {
+    expect(SCHEMA_SQL.match(/CREATE TABLE IF NOT EXISTS tasks/g)).toHaveLength(1)
+    expect(SCHEMA_SQL).not.toMatch(/CREATE TABLE IF NOT EXISTS (done_tasks|completed_tasks|open_tasks)/)
+    expect(SCHEMA_SQL).toContain("COMMENT '0 未完成，1 已完成'")
+
+    const port = await listen()
+    const url = `http://127.0.0.1:${port}/v1/sync`
+    const headers = { authorization: 'Bearer test-token', 'content-type': 'application/json' }
+    const pushed = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(
+        request({
+          deviceId: 'device-a',
+          tasks: [
+            task({ id: 'open', title: '未完成', status: 0, completedAt: null, updatedAt: NOW - 20 }),
+            task({
+              id: 'done',
+              title: '已完成',
+              status: 1,
+              completedAt: NOW - 30,
+              updatedAt: NOW - 10
+            })
+          ]
+        })
+      )
+    })
+    expect(pushed.status).toBe(200)
+
+    const pulled = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(request({ deviceId: 'device-a', cursor: 0 }))
+    })
+    expect(pulled.status).toBe(200)
+    const body = (await pulled.json()) as {
+      tasks: Array<{ id: string; status: number; completedAt: number | null }>
+    }
+    const byId = new Map(body.tasks.map((item) => [item.id, item]))
+    expect(byId.get('open')).toMatchObject({ status: 0, completedAt: null })
+    expect(byId.get('done')).toMatchObject({ status: 1, completedAt: NOW - 30 })
+  })
+
+  it('写入后立刻把新游标推给正在监听的客户端', async () => {
+    const port = await listen()
+    const controller = new AbortController()
+    const watch = await fetch(`http://127.0.0.1:${port}/v1/watch`, {
+      headers: { authorization: 'Bearer test-token' },
+      signal: controller.signal
+    })
+    expect(watch.status).toBe(200)
+    const reader = watch.body?.getReader()
+    expect(reader).toBeTruthy()
+    const decoder = new TextDecoder()
+    const line = new Promise<string>((resolve, reject) => {
+      let buffer = ''
+      const pump = (): void => {
+        reader?.read().then(
+          (chunk) => {
+            if (chunk.done) {
+              reject(new Error('监听提前结束'))
+              return
+            }
+            buffer += decoder.decode(chunk.value, { stream: true })
+            const newline = buffer.indexOf('\n')
+            if (newline < 0) {
+              pump()
+              return
+            }
+            const text = buffer.slice(0, newline).trim()
+            if (!text.startsWith('{')) {
+              buffer = buffer.slice(newline + 1)
+              pump()
+              return
+            }
+            resolve(text)
+          },
+          (error: unknown) => reject(error)
+        )
+      }
+      pump()
+    })
+    const pushed = await fetch(`http://127.0.0.1:${port}/v1/sync`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify(request({ deviceId: 'device-b', tasks: [task({ id: 'live', updatedAt: NOW - 5 })] }))
+    })
+    expect(pushed.status).toBe(200)
+    expect(JSON.parse(await line)).toEqual({ cursor: 1 })
+    controller.abort()
   })
 })

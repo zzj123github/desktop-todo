@@ -8,6 +8,8 @@ struct SettingsView: View {
     @State private var showManage = false
     @State private var showHelp = false
     @State private var confirmReset = false
+    @State private var syncing = false
+    @State private var lastSync: Date? = SyncConfig.lastOk()
     @Query(filter: #Predicate<TodoTask> { $0.deletedAt == nil }) private var tasks: [TodoTask]
 
     var body: some View {
@@ -30,6 +32,21 @@ struct SettingsView: View {
                 Section("帮助") {
                     Button { showHelp = true } label: {
                         Label("使用说明", systemImage: "questionmark.circle").foregroundStyle(T.ink)
+                    }
+                }
+                Section("同步") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("云同步").foregroundStyle(T.ink)
+                            Text(syncTimeText).font(F.sans(12)).foregroundStyle(T.faint)
+                        }
+                        Spacer(minLength: 12)
+                        Button(syncing ? "同步中" : "立即同步") {
+                            Task { await syncNow() }
+                        }
+                        .buttonStyle(.borderless)
+                        .fixedSize()
+                        .disabled(syncing)
                     }
                 }
                 Section("数据") {
@@ -68,7 +85,34 @@ struct SettingsView: View {
                 Text("将清空当前数据并恢复初始演示任务。")
             }
         }
-        .onAppear { if notifyEnabled { Notifications.requestAuth() } }
+        .onAppear {
+            if notifyEnabled { Notifications.requestAuth() }
+            lastSync = SyncConfig.lastOk()
+        }
+    }
+
+    private var syncTimeText: String {
+        guard let lastSync else { return "尚未同步" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm"
+        return "上次同步 \(formatter.string(from: lastSync))"
+    }
+
+    private func syncNow() async {
+        guard SyncConfig.load() != nil else {
+            toast.show("还没有配置同步")
+            return
+        }
+        let previous = SyncConfig.lastOk()
+        syncing = true
+        await SyncCenter.syncNow(context)
+        syncing = false
+        lastSync = SyncConfig.lastOk()
+        if lastSync != previous {
+            toast.show("已同步")
+        } else if let error = SyncConfig.lastError() {
+            toast.show(error)
+        }
     }
 
     func exportJSON() -> String {

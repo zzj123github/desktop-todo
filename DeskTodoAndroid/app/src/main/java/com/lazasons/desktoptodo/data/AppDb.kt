@@ -128,6 +128,15 @@ interface DeskDao {
     @Query("UPDATE tags SET pendingSync = 1 WHERE deletedAt IS NULL")
     suspend fun markTagsPending()
 
+    @Query("UPDATE tasks SET pendingSync = 0")
+    suspend fun clearTasksPending()
+
+    @Query("UPDATE projects SET pendingSync = 0")
+    suspend fun clearProjectsPending()
+
+    @Query("UPDATE tags SET pendingSync = 0")
+    suspend fun clearTagsPending()
+
     @Query("UPDATE tasks SET deletedAt = :now, updatedAt = :now, pendingSync = 1 WHERE deletedAt IS NULL")
     suspend fun tombstoneTasks(now: Long)
 

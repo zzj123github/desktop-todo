@@ -891,7 +891,7 @@ button,input,textarea,select,a,[role='button'],[tabindex]{-webkit-app-region:no-
 .fchips .fclear{margin-left:2px}
 
 /* ===== 设置行右侧动作组 / 数据目录路径 ===== */
-.set-actions{display:flex;gap:6px;flex:none}
+.set-actions{display:flex;gap:6px;flex:none;align-items:center}
 .set-desc-path{word-break:break-all}
 
 /* ===== 挂件标题旁仅箭头形态（桌面视图下拉） ===== */

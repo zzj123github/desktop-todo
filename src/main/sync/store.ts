@@ -69,14 +69,22 @@ export function readCursor(database: SqliteDatabase): number {
   return Number.isInteger(cursor) && cursor > 0 ? cursor : 0
 }
 
-/** 第一次带配置同步时，把已有的未删除数据标成待上传。 */
-export function bootstrapPending(database: SqliteDatabase): void {
-  const row = database.prepare("SELECT value FROM meta WHERE key = 'sync_bootstrapped'").get()
-  if (row) return
-  database.prepare('UPDATE tasks SET pending_sync = 1 WHERE deleted_at IS NULL').run()
-  database.prepare('UPDATE tags SET pending_sync = 1 WHERE deleted_at IS NULL').run()
-  database.prepare('UPDATE views SET pending_sync = 1 WHERE deleted_at IS NULL').run()
-  database.prepare("INSERT INTO meta (key, value) VALUES ('sync_bootstrapped', '1')").run()
+/** 还没把线上数据拉下来时，清掉待上传标记和游标，这次只拉不推。 */
+export function prepareBaselinePull(database: SqliteDatabase): boolean {
+  const row = database.prepare("SELECT value FROM meta WHERE key = 'sync_baseline_pulled'").get()
+  if (row) return false
+  database.prepare('UPDATE tasks SET pending_sync = 0').run()
+  database.prepare('UPDATE tags SET pending_sync = 0').run()
+  database.prepare('UPDATE views SET pending_sync = 0').run()
+  database.prepare('DELETE FROM sync_deletions').run()
+  database.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_cursor', '0')").run()
+  return true
+}
+
+export function markBaselinePulled(database: SqliteDatabase): void {
+  database
+    .prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_baseline_pulled', '1')")
+    .run()
 }
 
 function linkKind(value: string, target: string): LinkDoc['kind'] {
@@ -374,9 +382,16 @@ function writeTask(database: SqliteDatabase, doc: TaskDoc): void {
   const insertRelation = database.prepare(
     'INSERT OR IGNORE INTO task_tags (task_id, tag_id) VALUES (?, ?)'
   )
-  if (doc.projectId) insertRelation.run(doc.id, doc.projectId)
+  // task_tags.tag_id 对 tags(id) 有外键。远端任务可能引用本地还没有的项目/标签
+  // （例如另一台设备在基线拉取前建的分类，从没上传过），直接插入会触发外键失败并
+  // 回滚整个同步事务。跳过这类悬空引用，任务本体照常写入，等分类同步下来后再补关系。
+  const tagExists = database.prepare('SELECT 1 FROM tags WHERE id = ?')
+  const relate = (tagId: string): void => {
+    if (tagExists.get(tagId)) insertRelation.run(doc.id, tagId)
+  }
+  if (doc.projectId) relate(doc.projectId)
   for (const tagId of doc.tagIds) {
-    if (tagId !== doc.projectId) insertRelation.run(doc.id, tagId)
+    if (tagId !== doc.projectId) relate(tagId)
   }
 }
 
@@ -384,11 +399,15 @@ export function applyRemote(
   database: SqliteDatabase,
   response: SyncResponse,
   localDeviceId: string,
-  sent: SentClock
+  sent: SentClock,
+  force = false
 ): void {
   for (const tag of response.tags) {
     const local = localClock(database, 'tags', tag.id)
-    if (shouldApply(local, tag.updatedAt, tag.deviceId, localDeviceId, sent.get(`tag:${tag.id}`))) {
+    if (
+      force ||
+      shouldApply(local, tag.updatedAt, tag.deviceId, localDeviceId, sent.get(`tag:${tag.id}`))
+    ) {
       writeTag(database, tag)
     }
     forgetDeletion(database, 'tag', tag.id)
@@ -396,6 +415,7 @@ export function applyRemote(
   for (const task of response.tasks) {
     const local = localClock(database, 'tasks', task.id)
     if (
+      force ||
       shouldApply(local, task.updatedAt, task.deviceId, localDeviceId, sent.get(`task:${task.id}`))
     ) {
       writeTask(database, task)
@@ -405,6 +425,7 @@ export function applyRemote(
   for (const view of response.views) {
     const local = localClock(database, 'views', view.id)
     if (
+      force ||
       shouldApply(local, view.updatedAt, view.deviceId, localDeviceId, sent.get(`view:${view.id}`))
     ) {
       writeView(database, view)

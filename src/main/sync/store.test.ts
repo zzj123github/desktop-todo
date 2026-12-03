@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { closeDatabase, getDb, openDatabase } from '../db'
 import { createTag } from '../repo/tags'
 import { createTask, deleteTask, getTask, listTasks } from '../repo/tasks'
-import { applyRemote, collectPending } from './store'
+import { applyRemote, collectPending, markBaselinePulled, prepareBaselinePull } from './store'
 import type { SyncResponse } from '../../shared/syncEngine'
 
 let tempDir = ''
@@ -86,5 +86,87 @@ describe('本地同步存储', () => {
     expect(titles).toContain('本地')
     expect(getTask('remote-1')?.links[0]?.target).toBe('https://example.com/a')
     expect(getTask(local.id)?.title).toBe('本地')
+  })
+
+  it('基线拉取不带本地旧数据，同 id 以线上为准', () => {
+    openTemp()
+    const local = createTask({ title: '只在这台电脑' }, 5_000)
+    deleteTask('gone', 40)
+    expect(prepareBaselinePull(getDb())).toBe(true)
+    const pending = collectPending(getDb(), 'device-a')
+    expect(pending.cursor).toBe(0)
+    expect(pending.tasks).toEqual([])
+    expect(pending.tags).toEqual([])
+    expect(pending.views).toEqual([])
+    applyRemote(
+      getDb(),
+      {
+        cursor: 3,
+        tags: [],
+        views: [],
+        tasks: [
+          {
+            id: local.id,
+            title: '线上标题',
+            note: '',
+            status: 0,
+            priority: 0,
+            dueAt: null,
+            createdAt: 1_000,
+            updatedAt: 1_000,
+            completedAt: null,
+            sortOrder: 0,
+            deletedAt: null,
+            projectId: null,
+            tagIds: [],
+            links: [],
+            deviceId: 'device-b'
+          }
+        ]
+      },
+      'device-a',
+      new Map(),
+      true
+    )
+    markBaselinePulled(getDb())
+    expect(getTask(local.id)?.title).toBe('线上标题')
+    expect(prepareBaselinePull(getDb())).toBe(false)
+    expect(collectPending(getDb(), 'device-a').tasks).toEqual([])
+  })
+
+  it('远端任务引用本地没有的标签时仍写入，不因外键回滚', () => {
+    openTemp()
+    applyRemote(
+      getDb(),
+      {
+        cursor: 5,
+        tags: [],
+        views: [],
+        tasks: [
+          {
+            id: 'phone-1',
+            title: '更新测试进度',
+            note: '',
+            status: 0,
+            priority: 0,
+            dueAt: null,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+            completedAt: null,
+            sortOrder: 0,
+            deletedAt: null,
+            projectId: 'tag-not-here',
+            tagIds: ['tag-not-here'],
+            links: [],
+            deviceId: 'device-b'
+          }
+        ]
+      },
+      'device-a',
+      new Map(),
+      true
+    )
+    expect(getTask('phone-1')?.title).toBe('更新测试进度')
+    expect(listTasks().map((item) => item.id)).toContain('phone-1')
   })
 })

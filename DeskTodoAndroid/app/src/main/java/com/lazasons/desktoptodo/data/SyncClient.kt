@@ -14,21 +14,23 @@ class SyncClient(private val context: Context) {
     suspend fun syncOnce() {
         val config = SyncConfig.load(context) ?: return
         val deviceId = SyncConfig.deviceId(context)
-        if (SyncConfig.needsBootstrap(context)) {
-            dao.markTasksPending()
-            dao.markProjectsPending()
-            dao.markTagsPending()
-            SyncConfig.markBootstrapped(context)
+        val baseline = SyncConfig.needsBaseline(context)
+        if (baseline) {
+            dao.clearTasksPending()
+            dao.clearProjectsPending()
+            dao.clearTagsPending()
+            SyncConfig.setCursor(context, 0)
         }
         val sent = HashMap<String, Long>()
         val body = JSONObject()
             .put("deviceId", deviceId)
             .put("cursor", SyncConfig.cursor(context))
-            .put("tasks", pendingTasks(deviceId, sent))
-            .put("tags", pendingTags(deviceId, sent))
+            .put("tasks", if (baseline) JSONArray() else pendingTasks(deviceId, sent))
+            .put("tags", if (baseline) JSONArray() else pendingTags(deviceId, sent))
             .put("views", JSONArray())
         val response = post(config.first, config.second, body)
-        apply(response, deviceId, sent)
+        apply(response, deviceId, sent, baseline)
+        if (baseline) SyncConfig.markBaseline(context)
         SyncConfig.setCursor(context, response.optLong("cursor"))
         SyncConfig.rememberOk(context)
     }
@@ -100,20 +102,20 @@ class SyncClient(private val context: Context) {
             .put("deviceId", entity.syncDevice.ifBlank { deviceId })
     }
 
-    private suspend fun apply(response: JSONObject, deviceId: String, sent: Map<String, Long>) {
+    private suspend fun apply(response: JSONObject, deviceId: String, sent: Map<String, Long>, force: Boolean) {
         val tags = response.optJSONArray("tags") ?: JSONArray()
         for (i in 0 until tags.length()) {
             val doc = tags.getJSONObject(i)
-            if (doc.optString("kind") == "project") applyProject(doc, deviceId, sent) else applyTag(doc, deviceId, sent)
+            if (doc.optString("kind") == "project") applyProject(doc, deviceId, sent, force) else applyTag(doc, deviceId, sent, force)
         }
         val tasks = response.optJSONArray("tasks") ?: JSONArray()
-        for (i in 0 until tasks.length()) applyTask(tasks.getJSONObject(i), deviceId, sent)
+        for (i in 0 until tasks.length()) applyTask(tasks.getJSONObject(i), deviceId, sent, force)
     }
 
-    private suspend fun applyProject(doc: JSONObject, deviceId: String, sent: Map<String, Long>) {
+    private suspend fun applyProject(doc: JSONObject, deviceId: String, sent: Map<String, Long>, force: Boolean) {
         val id = doc.getString("id")
         val local = dao.projectById(id)
-        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["tag:$id"])) return
+        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["tag:$id"], force)) return
         dao.upsertProject(
             ProjectEntity(
                 id = id,
@@ -127,10 +129,10 @@ class SyncClient(private val context: Context) {
         )
     }
 
-    private suspend fun applyTag(doc: JSONObject, deviceId: String, sent: Map<String, Long>) {
+    private suspend fun applyTag(doc: JSONObject, deviceId: String, sent: Map<String, Long>, force: Boolean) {
         val id = doc.getString("id")
         val local = dao.tagById(id)
-        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["tag:$id"])) return
+        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["tag:$id"], force)) return
         dao.upsertTag(
             TagEntity(
                 id = id,
@@ -143,10 +145,10 @@ class SyncClient(private val context: Context) {
         )
     }
 
-    private suspend fun applyTask(doc: JSONObject, deviceId: String, sent: Map<String, Long>) {
+    private suspend fun applyTask(doc: JSONObject, deviceId: String, sent: Map<String, Long>, force: Boolean) {
         val id = doc.getString("id")
         val local = dao.taskById(id)
-        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["task:$id"])) return
+        if (!take(local?.updatedAt, local?.pendingSync == 1, local?.syncDevice, doc, deviceId, sent["task:$id"], force)) return
         val tagIds = doc.optJSONArray("tagIds") ?: JSONArray()
         val ids = buildList {
             for (i in 0 until tagIds.length()) add(tagIds.getString(i))
@@ -192,8 +194,9 @@ class SyncClient(private val context: Context) {
         doc: JSONObject,
         deviceId: String,
         sentAt: Long?,
+        force: Boolean,
     ): Boolean {
-        if (localUpdated == null) return true
+        if (force || localUpdated == null) return true
         if (sentAt != null && localUpdated == sentAt) return true
         val existingDevice = if (pending) localDevice?.ifBlank { deviceId } else localDevice
         return SyncMap.incomingWins(doc.getLong("updatedAt"), doc.optString("deviceId"), localUpdated, existingDevice)

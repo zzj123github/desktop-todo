@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
 import com.lazasons.desktoptodo.data.Repo
 import com.lazasons.desktoptodo.data.SyncScheduler
+import com.lazasons.desktoptodo.data.SyncWatch
 import com.lazasons.desktoptodo.notify.Notifier
 import com.lazasons.desktoptodo.notify.ReminderScheduler
 import com.lazasons.desktoptodo.ui.DeskModel
@@ -42,6 +43,7 @@ class DeskApp : Application() {
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<DeskModel>()
+    private var watch: SyncWatch? = null
     private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.setSetting("notify", granted)
     }
@@ -58,6 +60,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         SyncScheduler.poke(this)
+        watch = SyncWatch(this).also { it.start() }
+    }
+
+    override fun onStop() {
+        watch?.stop()
+        watch = null
+        super.onStop()
     }
 
     private fun requestNotify(want: Boolean) {

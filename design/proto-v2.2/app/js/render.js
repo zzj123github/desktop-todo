@@ -485,20 +485,13 @@ R.renderComposer = function(scope){
 };
 
 /* ---------- 设置 / 说明 / 打开链接 ---------- */
-function syncDesc(sync){
-  sync = sync||{status:'off', lastOk:null, error:''};
-  var label = {off:'未连接', syncing:'同步中', ok:'已同步', error:'同步失败'}[sync.status]||'未连接';
-  var when = '—';
-  if(sync.lastOk){
-    var d = new Date(sync.lastOk);
-    if(!isNaN(d.getTime())){
-      var p = function(n){ return (n<10?'0':'')+n; };
-      when = p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
-    }
-  }
-  var text = label+' · 上次成功 '+when;
-  if(sync.error) text += '<br><span style="color:var(--accent-deep)">'+sync.error+'</span>';
-  return text;
+function syncWhenLabel(sync){
+  sync = sync||{};
+  if(!sync.lastOk) return '尚未同步';
+  var d = new Date(sync.lastOk);
+  if(isNaN(d.getTime())) return '尚未同步';
+  var p = function(n){ return (n<10?'0':'')+n; };
+  return '上次同步 '+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
 }
 R.settingsModal = function(){
   var s = DT.settings();
@@ -514,7 +507,7 @@ R.settingsModal = function(){
     + row('开机自启','登录 Windows 后自动启动挂件（默认关闭）','<button type="button" class="switch'+(s.autostart?' on':'')+'" data-act="set-autostart" role="switch" aria-checked="'+(s.autostart?'true':'false')+'" aria-label="开机自启"></button>')
     + row('全局快捷键','Ctrl+Shift+Space 快速添加 · Alt+H 显隐挂件','<button type="button" class="switch'+(s.hotkeys?' on':'')+'" data-act="set-hotkeys" role="switch" aria-checked="'+(s.hotkeys?'true':'false')+'" aria-label="全局快捷键"></button>')
     + row('项目与标签','新建、重命名或删除项目与标签','<button type="button" class="btn-sm" data-act="manage">管理</button>')
-    + row('云同步', syncDesc(s.sync), '<button type="button" class="btn-sm" data-act="sync-now">'+(s.sync&&s.sync.status==='syncing'?'同步中':'立即同步')+'</button>')
+    + row('云同步', syncWhenLabel(s.sync), '<button type="button" class="btn-sm" data-act="sync-now">'+(s.sync&&s.sync.status==='syncing'?'同步中':'立即同步')+'</button>')
     + row('数据','导出 JSON 备份，或恢复演示数据',
         '<div style="display:flex;gap:6px"><button type="button" class="btn-sm" data-act="export-data">导出</button><button type="button" class="btn-sm" data-act="reset">重置</button></div>')
     + '</div>'

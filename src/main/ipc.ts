@@ -24,7 +24,7 @@ import type {
   TaskUpdatePatch
 } from '../shared/types'
 import { acknowledgeNotice } from './notices'
-import { notifyLocalChange } from './sync/client'
+import { notifyLocalChange, readSyncStatus, syncOnce } from './sync/client'
 import {
   exportDatabase,
   getDataDir,
@@ -104,6 +104,8 @@ export const IPC_CHANNELS = [
   'app:openDataDir',
   'app:exportData',
   'app:importData',
+  'app:syncStatus',
+  'app:syncNow',
   'window:minimize',
   'window:toggleMaximize',
   'window:toggleFullscreen',
@@ -525,6 +527,13 @@ export function registerIpcHandlers(): void {
     notifyLocalChange()
     notifyDataReplaced()
     return { ok: true, count }
+  })
+
+  handle('app:syncStatus', () => readSyncStatus())
+
+  handle('app:syncNow', async () => {
+    await syncOnce()
+    return readSyncStatus()
   })
 
   // --- 挂件形态 -----------------------------------------------------------

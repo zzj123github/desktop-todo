@@ -1,6 +1,6 @@
 {
   "name": "desktop-todo",
-  "version": "1.0.1",
+  "version": "1.0.5",
   "description": "桌面待办 · 纯本地桌面任务清单",
   "main": "./out/main/index.js",
   "author": "lazasons",

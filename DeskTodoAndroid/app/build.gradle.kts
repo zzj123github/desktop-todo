@@ -13,8 +13,8 @@ android {
         applicationId = "com.lazasons.desktoptodo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 7
+        versionName = "1.0.6"
         resourceConfigurations += listOf("zh")
     }
 

@@ -109,7 +109,9 @@ const api: DesktopTodoApi = {
     getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:getInfo'),
     openDataDir: (): Promise<OpenResult> => ipcRenderer.invoke('app:openDataDir'),
     exportData: () => ipcRenderer.invoke('app:exportData'),
-    importData: () => ipcRenderer.invoke('app:importData')
+    importData: () => ipcRenderer.invoke('app:importData'),
+    syncStatus: () => ipcRenderer.invoke('app:syncStatus'),
+    syncNow: () => ipcRenderer.invoke('app:syncNow')
   },
   widget: {
     setHeight: (input: { height: number }) => ipcRenderer.invoke('widget:setHeight', input),

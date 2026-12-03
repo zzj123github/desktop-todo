@@ -37,6 +37,15 @@ enum SyncConfig {
         UserDefaults.standard.set(String(message.prefix(500)), forKey: lastErrorKey)
     }
 
+    static func lastOk() -> Date? {
+        let value = UserDefaults.standard.double(forKey: lastOkKey)
+        return value > 0 ? Date(timeIntervalSince1970: value) : nil
+    }
+
+    static func lastError() -> String? {
+        UserDefaults.standard.string(forKey: lastErrorKey)
+    }
+
     /// 没有 sync.json 就不同步。口令优先放钥匙串。
     static func load() -> (url: String, token: String)? {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {

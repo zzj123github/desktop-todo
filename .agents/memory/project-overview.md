@@ -12,11 +12,12 @@
   - 验证：`pnpm typecheck` 0 错误；`node scripts/run-tests.cjs` 11 文件 161 用例全过；验收记录 `docs/acceptance/M6-ACCEPTANCE.md`（含截图 `docs/acceptance/screens/`）。
   - 已知限制：本机 DSH 会话无法做鼠标级 GUI 自动化（拖动、托盘菜单、原生对话框按钮、真实文件拖放），这几项为人工待验；打包产物需从 workspace 外目录启动验证。
 
-## 当前状态（2026-11-30）：Android 1.0.1 已上架 appfactory
+## 当前状态（2026-12-02）：Android 1.0.3 已上架，桌面 1.0.3 已打包
 
-- 工程：`DeskTodoAndroid/`（Kotlin + Compose + Room + Glance，minSdk 26）。不改桌面 `src/`。
-- 安装页：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG （1.0.1，versionCode 2；底栏加号与页签同一行，表单可滚到下方并避开键盘）
-- 验证：领域单测 6 项通过，debug APK 已上传。本机无模拟器、无已连接设备，界面未在真机点过。
+- 工程：`DeskTodoAndroid/`（Kotlin + Compose + Room + Glance，minSdk 26）。设置页有「立即同步」，按钮在最右侧，「云同步」下方显示上次同步时间。
+- 安装页：https://114.132.50.18:8443/jbtTqBke9i8XQ9CkKCGpni （1.0.3，versionCode 4）。分发接口确认 version 1.0.3、build 4。包内 dex 含「立即同步 / 云同步 / 尚未同步」。
+- 桌面安装包：`release/DesktopTodo-1.0.3-arm64.dmg`（120,650,882 B，SHA-256 `5f4a71e3e48b55a18adac9616ef1809038955f45b631092a479edd7984312fe8`，`hdiutil verify` VALID）。挂载后 Info.plist 为 1.0.3，app.asar 含「立即同步」。1.0.2 旧包已删除。Windows 包本次未在本机重打。
+- 同步接口尚未部署到云数据库机器。未配置 `sync.json` 时，点「立即同步」只会提示还没有配置同步。
 
 ## 当前状态（2026-11-23 更新）：macOS 版本完成并验收（通过，仅 Apple 芯片 arm64）
 

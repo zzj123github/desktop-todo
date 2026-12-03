@@ -40,6 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -220,6 +225,7 @@ fun SettingsPage(state: UiState, model: DeskModel, onNotify: (Boolean) -> Unit, 
             SettingRow("提醒声音", "通知到达时播放提示音", state.settings.sound) { model.setSetting("sound", it) }
             SettingRow("完成触感反馈", "勾选任务时短振动", state.settings.haptics) { model.setSetting("haptics", it) }
             SectionTitle("数据")
+            SyncCard(state.syncing, state.lastSyncAt, model)
             ActionRow("项目与标签") { model.openManage("all") }
             ActionRow("导出数据", "JSON · 调起系统分享") { model.export() }
             ActionRow("重置演示数据", danger = true) { model.askReset() }
@@ -227,7 +233,7 @@ fun SettingsPage(state: UiState, model: DeskModel, onNotify: (Boolean) -> Unit, 
             ActionRow("主屏幕小组件", "把「今天」加到主屏幕") { onPinWidget() }
             ActionRow("使用说明") { model.openHelp() }
             Text(
-                "桌面待办 · Android 1.0.2\n数据只保存在本机",
+                "桌面待办 · Android 1.0.6",
                 color = Faint,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -249,6 +255,66 @@ private fun SettingRow(title: String, desc: String, on: Boolean, onChange: (Bool
         }
         Switch(checked = on, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent))
     }
+}
+
+@Composable
+private fun SyncCard(syncing: Boolean, lastSyncAt: Long, model: DeskModel) {
+    var url by remember { mutableStateOf(model.syncServerUrl()) }
+    var token by remember { mutableStateOf("") }
+    val tokenSaved = model.syncTokenSaved()
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("云同步", fontSize = 15.sp, color = Ink)
+                Text(formatSyncTime(lastSyncAt), fontSize = 11.sp, color = Faint, modifier = Modifier.padding(top = 2.dp))
+            }
+            Text(
+                if (syncing) "同步中" else "立即同步",
+                fontSize = 15.sp,
+                color = if (syncing) Faint else Accent,
+                modifier = Modifier.clickable(enabled = !syncing) { model.syncNow() },
+            )
+        }
+        TextField(
+            value = url,
+            onValueChange = { url = it },
+            placeholder = { Text("同步地址", color = Faint) },
+            singleLine = true,
+            colors = fieldColors(),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        )
+        TextField(
+            value = token,
+            onValueChange = { token = it },
+            placeholder = { Text(if (tokenSaved) "令牌已保存，留空则不修改" else "同步令牌", color = Faint) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            colors = fieldColors(),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        Text(
+            "保存",
+            fontSize = 15.sp,
+            color = Accent,
+            modifier = Modifier.padding(top = 8.dp).clickable { model.saveSync(url, token) },
+        )
+    }
+}
+
+private fun formatSyncTime(at: Long): String {
+    if (at <= 0L) return "尚未同步"
+    val calendar = java.util.Calendar.getInstance()
+    calendar.timeInMillis = at
+    return "上次同步 %02d-%02d %02d:%02d".format(
+        calendar.get(java.util.Calendar.MONTH) + 1,
+        calendar.get(java.util.Calendar.DAY_OF_MONTH),
+        calendar.get(java.util.Calendar.HOUR_OF_DAY),
+        calendar.get(java.util.Calendar.MINUTE),
+    )
 }
 
 @Composable

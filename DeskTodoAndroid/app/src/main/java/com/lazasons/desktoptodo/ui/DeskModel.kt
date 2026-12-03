@@ -6,21 +6,27 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lazasons.desktoptodo.data.Repo
+import com.lazasons.desktoptodo.data.SyncClient
+import com.lazasons.desktoptodo.data.SyncConfig
 import com.lazasons.desktoptodo.domain.Filters
 import com.lazasons.desktoptodo.domain.Link
 import com.lazasons.desktoptodo.domain.Logic
 import com.lazasons.desktoptodo.domain.Project
 import com.lazasons.desktoptodo.domain.Tag
 import com.lazasons.desktoptodo.domain.Task
+import com.lazasons.desktoptodo.domain.addDays
 import com.lazasons.desktoptodo.domain.atTime
 import com.lazasons.desktoptodo.domain.monthStart
+import com.lazasons.desktoptodo.domain.sameDay
 import com.lazasons.desktoptodo.domain.startOfDay
 import com.lazasons.desktoptodo.notify.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,6 +81,8 @@ data class UiState(
     val tags: List<Tag> = emptyList(),
     val settings: Settings = Settings(),
     val toast: ToastMsg? = null,
+    val lastSyncAt: Long = 0L,
+    val syncing: Boolean = false,
 )
 
 private sealed interface Undo {
@@ -86,7 +94,7 @@ private sealed interface Undo {
 class DeskModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repo.get(app)
     private val prefs = app.getSharedPreferences("desk_todo", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(UiState(settings = readSettings()))
+    private val _state = MutableStateFlow(UiState(settings = readSettings(), lastSyncAt = SyncConfig.lastOk(app)))
     val state = _state.asStateFlow()
     private var undo: Undo? = null
 
@@ -205,28 +213,64 @@ class DeskModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun submitAdd() {
-        val draft = (_state.value.sheet as? Sheet.Add)?.draft ?: return
-        val parsed = Logic.parseQuick(draft.title, _state.value.tags, System.currentTimeMillis())
+        val state = _state.value
+        val draft = (state.sheet as? Sheet.Add)?.draft ?: return
+        val now = System.currentTimeMillis()
+        val parsed = Logic.parseQuick(draft.title, state.tags, now)
         val title = parsed.title.ifBlank { draft.title.trim() }
         if (title.isBlank()) {
             toast("先写点内容再添加")
             return
         }
+        val listKey = visibleListKey(state)
+        var projectId = draft.projectId
+        var tagIds = (draft.tagIds + parsed.tagIds).distinct()
+        var dueAt = draft.dueAt ?: parsed.dueAt
+        if (dueAt == null && listKey == "today") dueAt = atTime(now, 18, 0)
+        if (dueAt == null && listKey == "upcoming") dueAt = atTime(addDays(now, 1), 18, 0)
+        if (projectId == null && listKey?.startsWith("proj:") == true) {
+            projectId = listKey.removePrefix("proj:")
+        }
+        if (listKey?.startsWith("tag:") == true) {
+            val tagId = listKey.removePrefix("tag:")
+            if (tagId !in tagIds) tagIds = tagIds + tagId
+        }
         val task = Task(
             id = Repo.newId("task"),
             title = title,
             notes = draft.notes,
-            projectId = draft.projectId,
-            tagIds = (draft.tagIds + parsed.tagIds).distinct(),
+            projectId = projectId,
+            tagIds = tagIds,
             priority = draft.priority ?: parsed.priority,
-            dueAt = draft.dueAt ?: parsed.dueAt,
+            dueAt = dueAt,
             links = draft.links,
-            createdAt = System.currentTimeMillis(),
+            createdAt = now,
         )
+        val hidden = state.tab == Tab.Done || state.tab == Tab.Settings
         viewModelScope.launch {
             repo.saveTask(task)
             closeSheet()
+            if (hidden) showTaskList(task, now)
             toast("已添加「${task.title.take(12)}」")
+        }
+    }
+
+    /** 正在看的任务列表。设置页和视图目录本身不是一张清单。 */
+    private fun visibleListKey(state: UiState): String? = when {
+        state.tab == Tab.Done -> "done"
+        state.viewKey != null -> state.viewKey
+        state.tab == Tab.Today -> "today"
+        else -> null
+    }
+
+    /** 已完成和设置页看不到新的未完成任务，改打开它真正所在的清单。 */
+    private fun showTaskList(task: Task, now: Long) {
+        when {
+            task.dueAt != null && (sameDay(task.dueAt, now) || Logic.isOverdue(task, now)) -> selectTab(Tab.Today)
+            task.projectId != null -> openView("proj:${task.projectId}")
+            Logic.inView(task, "upcoming", now) -> openView("upcoming")
+            task.tagIds.isNotEmpty() -> openView("tag:${task.tagIds.first()}")
+            else -> openView("inbox")
         }
     }
 
@@ -367,6 +411,32 @@ class DeskModel(app: Application) : AndroidViewModel(app) {
     fun dismissToast(id: Long) = _state.update { if (it.toast?.id == id) it.copy(toast = null) else it }
 
     fun note(text: String) = toast(text)
+
+    fun syncServerUrl(): String = SyncConfig.serverUrl(getApplication())
+
+    fun syncTokenSaved(): Boolean = SyncConfig.hasToken(getApplication())
+
+    fun saveSync(serverUrl: String, token: String) {
+        val error = SyncConfig.save(getApplication(), serverUrl, token)
+        note(error ?: "已保存同步配置")
+    }
+
+    fun syncNow() {
+        if (_state.value.syncing) return
+        viewModelScope.launch {
+            if (SyncConfig.load(getApplication()) == null) {
+                note("还没有配置同步")
+                return@launch
+            }
+            _state.update { it.copy(syncing = true) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching { SyncClient(getApplication()).syncOnce() }
+            }
+            val last = SyncConfig.lastOk(getApplication())
+            _state.update { it.copy(syncing = false, lastSyncAt = last) }
+            result.onSuccess { note("已同步") }.onFailure { note(it.message ?: "同步失败") }
+        }
+    }
 
     fun renameProject(id: String, name: String) = rename("project", id, name)
     fun renameTag(id: String, name: String) = rename("tag", id, name)

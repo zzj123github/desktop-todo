@@ -31,8 +31,8 @@
   - macOS（Apple 芯片 arm64）：
     - `DesktopTodo-<version>-arm64.dmg`：Apple 芯片（M1/M2/M3/M4…）；Intel 芯片 Mac 不在支持范围
   - Android（API 26+）：
-    - 安装页：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG
-    - 本机 debug 包：`DeskTodoAndroid/dist/DesktopTodo-1.0.1-debug.apk`（配好本机 `sync.json` 后可与桌面版、iOS 同步）
+    - 安装页：https://114.132.50.18:8443/ZkJaEQBv3zwqd4hjqynXcJ
+    - 本机 debug 包：`DeskTodoAndroid/dist/DesktopTodo-1.0.6-debug.apk`（设置页填写同步地址和令牌后可与桌面版、iOS 同步）
 
 本机自行构建：Windows 用 `pnpm install && pnpm dist:win`；macOS 用 `pnpm install && pnpm dist:mac`（只出 Apple 芯片 arm64 包），产物都输出到 `release/`。Android 在 `DeskTodoAndroid/` 用 Corretto 17 执行 `./gradlew :app:assembleDebug`。
 
@@ -151,7 +151,7 @@ macOS 构建产物（`pnpm dist:mac`，尺寸为本次实测）：
 
 | 文件 | 说明 |
 | --- | --- |
-| `release/DesktopTodo-1.0.0-arm64.dmg` | Apple 芯片（arm64）dmg，120,670,172 B（115.1 MiB），拖入「应用程序」安装 |
+| `release/DesktopTodo-1.0.5-arm64.dmg` | Apple 芯片（arm64）dmg，120,651,293 B（115.1 MiB），拖入「应用程序」安装 |
 | `release/mac-arm64/` | 解包目录（调试用；`node scripts/dist-mac.cjs --dir` 只出该目录） |
 
 本机无 MSVC 环境时，better-sqlite3 使用与 Electron ABI 匹配的预编译产物：`python scripts/fetch-native-assets.py`（脚本从 npmmirror 镜像取 Electron 与预编译 `.node`；macOS 上用 `python3` 并以 `--arch arm64` 指定 Apple 芯片架构）。打包配置已设 `npmRebuild: false`，直接用预编译产物。

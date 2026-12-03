@@ -5,7 +5,7 @@
  * 分区：置顶 / 失焦透明度 / 开机自启 / 全局快捷键 / 数据目录 / 备份导入导出 / 项目与标签 / 关于。
  * 所有文案来自 i18n/zh.ts；设置值由父级 useSettings() 持有，本组件只派发 onSet(key, value)。
  */
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import type { AppInfo, SettingsKey } from '../../../shared/types'
 import { Button } from '../components/Button'
 import { Modal } from '../components/Modal'
@@ -35,6 +35,13 @@ const OPACITY_OPTIONS: OpacityOption[] = [
 ]
 
 /** 把任意来源的透明度值吸附到 100/90/80 档位（与主进程 settings 归一化口径一致） */
+function formatSyncTime(value: number | null): string {
+  if (!value) return zh.settings.syncNever
+  const date = new Date(value)
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return zh.settings.syncLast(`${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`)
+}
+
 function normalizeOpacity(value: unknown): number {
   const numeric = typeof value === 'number' && Number.isFinite(value) ? value : 1
   if (numeric >= 0.95) return 1
@@ -52,7 +59,13 @@ export function SettingsModal({
 }: SettingsModalProps): ReactElement {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null)
   const [importConfirm, setImportConfirm] = useState(false)
+
+  useEffect(() => {
+    void window.api.app.syncStatus().then((status) => setLastSyncAt(status.lastOk)).catch(() => setLastSyncAt(null))
+  }, [])
 
   const alwaysOnTop = settings.alwaysOnTop !== false
   const launchAtLogin = settings.launchAtLogin === true
@@ -108,6 +121,31 @@ export function SettingsModal({
       if (!result.canceled) showToast(zh.common.error)
       return false
     })
+  }
+
+  const syncNow = (): void => {
+    if (busy || syncing) return
+    setSyncing(true)
+    void (async () => {
+      try {
+        const before = await window.api.app.syncStatus()
+        if (!before.configured) {
+          showToast(zh.settings.syncUnconfigured)
+          return
+        }
+        const after = await window.api.app.syncNow()
+        setLastSyncAt(after.lastOk)
+        if (after.error) showToast(after.error)
+        else {
+          showToast(zh.settings.syncOk)
+          onDataChanged()
+        }
+      } catch {
+        showToast(zh.common.error)
+      } finally {
+        setSyncing(false)
+      }
+    })()
   }
 
   const renderSwitch = (key: SettingsKey, on: boolean, label: string): ReactElement => (
@@ -184,6 +222,16 @@ export function SettingsModal({
         </div>
         <Button variant="secondary" onClick={() => onOpenManage('all')}>
           {zh.settings.manage}
+        </Button>
+      </div>
+
+      <div className="set-row">
+        <div className="set-main">
+          <div className="set-name">{zh.settings.sync}</div>
+          <div className="set-desc">{formatSyncTime(lastSyncAt)}</div>
+        </div>
+        <Button variant="secondary" onClick={syncNow} disabled={busy || syncing}>
+          {syncing ? zh.settings.syncing : zh.settings.syncNow}
         </Button>
       </div>
 

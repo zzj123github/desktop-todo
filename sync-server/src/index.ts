@@ -33,15 +33,20 @@ if (process.env.MYSQL_PASSWORD === undefined) {
   process.exit(1)
 }
 
+const mysqlHost = process.env.MYSQL_HOST || '127.0.0.1'
+// 接口机不和库在同一台机器上，连这台云库时需要取公钥。其它公网地址仍然关闭。
+const cloudDbHost = '122.152.226.133'
 const pool = createPool({
-  host: process.env.MYSQL_HOST || '127.0.0.1',
+  host: mysqlHost,
   port: Number(process.env.MYSQL_PORT || 3306),
   user,
   password: process.env.MYSQL_PASSWORD,
   database: process.env.MYSQL_DATABASE || 'desktop_todo',
   waitForConnections: true,
   connectionLimit: 4,
-  timezone: 'Z'
+  timezone: 'Z',
+  allowPublicKeyRetrieval:
+    mysqlHost === '127.0.0.1' || mysqlHost === 'localhost' || mysqlHost === cloudDbHost
 })
 
 const host = process.env.BIND_HOST || '127.0.0.1'

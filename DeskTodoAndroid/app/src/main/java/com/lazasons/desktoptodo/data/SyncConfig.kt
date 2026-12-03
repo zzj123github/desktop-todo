@@ -26,11 +26,19 @@ object SyncConfig {
         plain(context).edit().putLong("cursor", cursor).apply()
     }
 
+    fun needsBaseline(context: Context): Boolean = !plain(context).getBoolean("baselinePulled", false)
+
+    fun markBaseline(context: Context) {
+        plain(context).edit().putBoolean("baselinePulled", true).apply()
+    }
+
     fun needsBootstrap(context: Context): Boolean = !plain(context).getBoolean("bootstrapped", false)
 
     fun markBootstrapped(context: Context) {
         plain(context).edit().putBoolean("bootstrapped", true).apply()
     }
+
+    fun lastOk(context: Context): Long = plain(context).getLong("lastOk", 0L)
 
     fun rememberOk(context: Context) {
         plain(context).edit().putLong("lastOk", System.currentTimeMillis()).remove("lastError").apply()
@@ -40,20 +48,44 @@ object SyncConfig {
         plain(context).edit().putString("lastError", message.take(500)).apply()
     }
 
-    /** 没有 sync.json 就不同步。口令读进加密存储。 */
+    const val DEFAULT_SERVER = "https://114.132.50.18:8443"
+
+    fun serverUrl(context: Context): String =
+        plain(context).getString("serverUrl", null)?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_SERVER
+
+    fun hasToken(context: Context): Boolean = !encryptedToken(context).isNullOrBlank()
+
+    /** 设置页保存的地址和令牌优先。没有时再读私有目录里的 sync.json。 */
     fun load(context: Context): Pair<String, String>? {
+        val savedUrl = plain(context).getString("serverUrl", null)?.trim()?.trimEnd('/')
+        val savedToken = encryptedToken(context)
+        if (!savedUrl.isNullOrBlank() && !savedToken.isNullOrBlank() && allowedUrl(savedUrl)) {
+            return savedUrl to savedToken
+        }
         val file = File(context.filesDir, "sync.json")
         if (!file.exists()) return null
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val serverUrl = json.optString("serverUrl").trim().trimEnd('/')
         if (serverUrl.isBlank() || !allowedUrl(serverUrl)) return null
         val fromFile = json.optString("token")
-        val token = encryptedToken(context) ?: fromFile
-        if (token.isBlank()) return null
-        if (fromFile.isNotBlank() && encryptedToken(context) == null) {
+        val token = savedToken ?: fromFile
+        if (token.isNullOrBlank()) return null
+        if (fromFile.isNotBlank() && savedToken == null) {
             runCatching { encryptedPrefs(context).edit().putString("token", fromFile).apply() }
         }
         return serverUrl to token
+    }
+
+    /** 令牌留空且已经保存过时，沿用原来的令牌。返回 null 表示已保存。 */
+    fun save(context: Context, serverUrl: String, token: String): String? {
+        val url = serverUrl.trim().trimEnd('/')
+        if (!allowedUrl(url)) return "同步地址必须是 HTTPS"
+        val next = token.trim().ifBlank { encryptedToken(context).orEmpty() }
+        if (next.isBlank()) return "请填写同步令牌"
+        plain(context).edit().putString("serverUrl", url).apply()
+        encryptedPrefs(context).edit().putString("token", next).apply()
+        return null
     }
 
     private fun allowedUrl(url: String): Boolean {

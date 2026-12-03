@@ -3,6 +3,18 @@ import { timingSafeEqual } from 'node:crypto'
 import { applySync, SyncProtocolError, type SyncStore } from '../../src/shared/syncEngine'
 
 const MAX_BODY = 2_000_000
+const watchers = new Set<ServerResponse>()
+
+function publish(cursor: number): void {
+  const line = `${JSON.stringify({ cursor })}\n`
+  for (const client of watchers) {
+    try {
+      client.write(line)
+    } catch {
+      watchers.delete(client)
+    }
+  }
+}
 
 export interface SyncHttpOptions {
   token: string
@@ -67,6 +79,25 @@ async function handle(
     sendJson(res, 200, { ok: true })
     return
   }
+  if (req.method === 'GET' && url.pathname === '/v1/watch') {
+    if (!tokenMatches(req.headers.authorization, options.token)) {
+      sendJson(res, 401, { error: '未授权' })
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive'
+    })
+    res.write('\n')
+    watchers.add(res)
+    const drop = (): void => {
+      watchers.delete(res)
+    }
+    req.on('close', drop)
+    res.on('close', drop)
+    return
+  }
   if (req.method !== 'POST' || url.pathname !== '/v1/sync') {
     sendJson(res, 404, { error: '不存在' })
     return
@@ -78,7 +109,7 @@ async function handle(
   try {
     const text = await readBody(req)
     const body: unknown = text ? JSON.parse(text) : {}
-    const response = await applySync(options.store, body, now())
+    const response = await applySync(options.store, body, now(), publish)
     sendJson(res, 200, response)
   } catch (error) {
     if (error instanceof SyncProtocolError || error instanceof SyntaxError) {

@@ -219,7 +219,7 @@
 - 决策 4 · **纯本地 Room**，不与桌面版或 iOS 同步。
 - 决策 5 · **右滑完成、左滑删除**，与点圆圈并存；删除可撤销。
 - 决策 6 · **原生 Kotlin + Jetpack Compose**，不用 WebView。minSdk 26，target/compile 35。JDK 用本机 Corretto 17。
-- 决策 7 · **debug APK 登记 `projects/desktop-todo.yml` 后上传**。2026-11-29 安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje 。2026-11-30 起当前包为 1.0.1：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG 。启动图标为各密度 PNG，分发页能解出陶土勾。
+- 决策 7 · **debug APK 登记 `projects/desktop-todo.yml` 后上传**。2026-11-29 安装页 https://114.132.50.18:8443/s6zxmFD98Bat2Ko9JGDbje 。2026-11-30 为 1.0.1：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG 。2026-12-02 起当前包为 1.0.3（versionCode 4）：https://114.132.50.18:8443/jbtTqBke9i8XQ9CkKCGpni 。上一版 1.0.2（versionCode 3）：https://114.132.50.18:8443/8dCGD84rNV2eLDxStiZpDJ 。表单不再使用独立 Dialog，改画在 Activity 里，并用 safeDrawing 与 ime 的并集留白。启动图标为各密度 PNG，分发页能解出陶土勾。
 - 验证：`LogicTest` 6 项通过；`:app:assembleDebug` 成功。本机没有模拟器，也没有已连接设备，界面未在真机上点过。
 - 影响：工程在仓库顶层 `DeskTodoAndroid/`，不改桌面 `src/` 与 `design/ui/tokens.css`。
 

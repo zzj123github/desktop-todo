@@ -33,9 +33,17 @@ object SyncScheduler {
     }
 
     fun poke(context: Context) {
+        enqueue(context, 300)
+    }
+
+    fun pullNow(context: Context) {
+        enqueue(context, 0)
+    }
+
+    private fun enqueue(context: Context, delayMs: Long) {
         if (SyncConfig.load(context) == null) return
         val once = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInitialDelay(2, TimeUnit.SECONDS)
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "desk-sync-soon",

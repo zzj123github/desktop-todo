@@ -2,7 +2,7 @@
 
 > **状态：已确认（2026-11-29，用户原话：按推荐方案执行）· 已落地**
 > 2026-11-30：添加按钮改为与四个页签同一行齐平，不再悬浮。
-> 工程：`DeskTodoAndroid/` 1.0.1（debug）。安装页：https://114.132.50.18:8443/829uBpBAwsERUuuHiHY9TG
+> 工程：`DeskTodoAndroid/` 1.0.2（debug）。安装页：https://114.132.50.18:8443/8dCGD84rNV2eLDxStiZpDJ
 > 基线：`design/app/` v1.6（完整复制到 `design/proto-v2.1/app/` 作对照，未改动）
 > 提案原型：`design/proto-v2.1/android/index.html`
 > 截图：`design/proto-v2.1/screens/`
