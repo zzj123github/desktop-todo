@@ -12,6 +12,7 @@
   build/tray.png                 Windows 托盘 PNG（48，dev 回退）
   build/trayTemplate.png         macOS 菜单栏模板图标 1x（18，黑 + alpha，系统自动适配深浅色）
   build/trayTemplate@2x.png      macOS 菜单栏模板图标 2x（36）
+  DeskTodoiOS/.../AppIcon.png    iOS 主屏幕图标（1024，不透明满版，圆角由系统遮罩裁切）
 """
 from __future__ import annotations
 
@@ -59,6 +60,35 @@ def rounded_square(size: int, radius_ratio: float = 0.24) -> Image.Image:
         draw.ellipse([x - r, y - r, x + r, y + r], fill=ON_ACCENT)
 
     return img.resize((size, size), Image.LANCZOS)
+
+
+def ios_app_icon(size: int = 1024) -> Image.Image:
+    """iOS 主屏幕图标：不透明满版陶土底 + 勾。系统会裁圆角，透明通道会让图标显示成空白。"""
+    scale = 8
+    big = size * scale
+    img = Image.new("RGBA", (big, big), ACCENT)
+    draw = ImageDraw.Draw(img)
+    stroke = max(2, int(big * 0.105))
+    points = [
+        (int(big * 0.28), int(big * 0.53)),
+        (int(big * 0.44), int(big * 0.69)),
+        (int(big * 0.74), int(big * 0.34)),
+    ]
+    draw.line(points, fill=ON_ACCENT, width=stroke, joint="curve")
+    r = stroke / 2
+    for x, y in points:
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=ON_ACCENT)
+    return img.resize((size, size), Image.LANCZOS).convert("RGB")
+
+
+IOS_APP_ICON = (
+    ROOT
+    / "DeskTodoiOS"
+    / "DeskTodo"
+    / "Assets.xcassets"
+    / "AppIcon.appiconset"
+    / "AppIcon.png"
+)
 
 
 def mac_app_icon(size: int = MAC_ICON_SIZE) -> Image.Image:
@@ -110,6 +140,7 @@ def main() -> None:
     if "--check" in sys.argv[1:]:
         for name in OUTPUT_NAMES:
             print("would write", BUILD / name)
+        print("would write", IOS_APP_ICON)
         return
 
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -121,7 +152,9 @@ def main() -> None:
     tray_images[-1].save(BUILD / "tray.png", format="PNG")
     mac_tray_template(MAC_TRAY_SIZE).save(BUILD / "trayTemplate.png", format="PNG")
     mac_tray_template(MAC_TRAY_SIZE * 2).save(BUILD / "trayTemplate@2x.png", format="PNG")
+    ios_app_icon().save(IOS_APP_ICON, format="PNG")
     print("wrote", ", ".join(f"build/{name}" for name in OUTPUT_NAMES))
+    print("wrote", IOS_APP_ICON.relative_to(ROOT))
 
 
 if __name__ == "__main__":
